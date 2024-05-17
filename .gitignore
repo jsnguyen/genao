@@ -1,0 +1,9 @@
+*.swp
+*.mp4
+*.png
+.ipynb_checkpoints
+*.gif
+.DS_Store
+.python-version
+venv/
+*.pickle
