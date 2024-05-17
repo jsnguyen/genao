@@ -4,16 +4,33 @@ from pathlib import Path
 import subprocess
 from multiprocessing import Pool
 
+from PIL import Image
 import numpy as np
 import matplotlib.pyplot as plt
 
 from hcipy import *
 
-from PIL import Image
+from tqdm import tqdm
+from tqdm.contrib.concurrent import process_map
 
-def save_array_as_image(arr, filename, size=None, size_multiplier=1, log=False, vmin=None, vmax=None):
-    arr[arr < vmin] = vmin
-    arr[arr > vmax] = vmax
+def map_value_to_color(value, colormap='viridis'):
+
+    norm = plt.Normalize(vmin=0, vmax=255)
+    cmap = plt.get_cmap(colormap)
+    color = cmap(norm(value), bytes=True)
+
+    return color
+
+def array_to_pil_image(arr, size=None, size_multiplier=1, log=False, vmin=None, vmax=None):
+
+    if vmin:
+        arr[arr < vmin] = vmin
+    
+    if vmax:
+        arr[arr > vmax] = vmax
+
+    if log:
+        arr = np.log10(arr)
 
     arr = arr - arr.min() # shift up to zero
     arr = arr / arr.max()
@@ -36,7 +53,6 @@ def save_array_as_image(arr, filename, size=None, size_multiplier=1, log=False, 
     if size:
         image = image.resize(size, Image.Resampling.LANCZOS)
 
-    #image.save(filename)
     return image
 
 def make_mp4(save_folder, save_name):
@@ -80,19 +96,21 @@ def estimate_pwfs_slopes(pwfs_aperture, pupil_grid, img):
 def fast_plot_sim(args):
     i, atmos_phase, dm_surf, wfs_img, psf, probe_amp, save_folder, save_name = args
 
-    size = (400,400)
+    size = (300,300)
 
-    img_atmo = save_array_as_image(atmos_phase.shaped, save_folder/f'atmo_{i:04}.png', size=size, vmin=-10e-6, vmax=10e-6)
-    img_dm = save_array_as_image(dm_surf.shaped, save_folder/f'dm_{i:04}.png', size=size, vmin=-1e-7, vmax=1e-7)
-    img_wfs = save_array_as_image(wfs_img.shaped, save_folder/f'wfs_{i:04}.png', size=size, vmin=-probe_amp, vmax=probe_amp)
-    img_psf = save_array_as_image(psf.shaped, save_folder/f'psf_{i:04}.png', log=True, size=size, vmin=1e-8, vmax=1e-4)
+    img_atmo = array_to_pil_image(atmos_phase.shaped, size=size, vmin=-10e-6, vmax=10e-6)
+    img_dm = array_to_pil_image(dm_surf.shaped, size=size, vmin=-1e-7, vmax=1e-7)
+    img_wfs = array_to_pil_image(wfs_img.shaped, size=size, vmin=-probe_amp, vmax=probe_amp)
+    img_psf = array_to_pil_image(psf.shaped, log=True, size=size, vmin=1e-9, vmax=1e-3)
 
     imgs = np.hstack([img_atmo, img_dm, img_wfs, img_psf])
-    imgs_comb = Image.fromarray(imgs)
 
+    #imgs = map_value_to_color(imgs)
+
+    imgs_comb = Image.fromarray(imgs)
     save_path = save_folder / f'{save_name}_{i:04}.png'
-    imgs_comb.save( save_folder/f'comb_{i:04}.png' )    
-    print(f'Saving to {save_path}')
+    #print(f'Saving to {save_path}')
+    imgs_comb.save( save_folder/f'{save_name}_{i:04}.png' )    
 
 def plot_sim(args):
     i, atmos_phase, dm_surf, wfs_img, psf, save_folder, save_name = args
@@ -152,11 +170,11 @@ def main():
     telescope_diameter = 7.701
 
     dt = 1/2000 # sec
-    n_sec = 1 # sec
+    n_sec = 0.5 # sec
     n_iter = int(n_sec/dt)
 
     leakage = 0.01
-    gain = 0.01
+    gain = 0.001
 
     # probably revisit these numbers at some point?
     distance_between_pwfs_pupils = 72 # pixels
@@ -168,30 +186,21 @@ def main():
     pwfs_grid = make_pupil_grid(wfs_len, diameter=2*pupil_grid_diameter)
 
     # here we can replace w/ gemini eventually
-    #magellan_aperture = evaluate_supersampled(make_magellan_aperture(), pupil_grid, 4)
     telescope_aperture = evaluate_supersampled(make_gemini_aperture(), pupil_grid, 4)
 
-    # add bad actuators here
-    #num_actuators_across_pupil = 64
-    num_actuators_across_pupil = 10
-    actuator_spacing = telescope_diameter / num_actuators_across_pupil
-
-    num_modes = 1024
+    num_modes = 1603
     dm_modes = make_zernike_basis(num_modes, telescope_diameter, pupil_grid)
     dm_modes = ModeBasis([mode / np.ptp(mode) for mode in dm_modes], pupil_grid)
 
-    #dm_modes = make_gaussian_influence_functions(pupil_grid, num_actuators_across_pupil, actuator_spacing)
-
     deformable_mirror = DeformableMirror(dm_modes)
-    #num_modes = deformable_mirror.num_actuators
 
     spatial_resolution = wavelength_wfs / telescope_diameter
     focal_grid = make_focal_grid(q=8, num_airy=20, spatial_resolution=spatial_resolution)
     prop = FraunhoferPropagator(pupil_grid, focal_grid)
 
-    #add noise here
-
-    pwfs = PyramidWavefrontSensorOptics(pupil_grid, pwfs_grid, separation=pupil_grid_diameter, pupil_diameter=telescope_diameter, wavelength_0=wavelength_wfs, q=3)
+    pwfs_optics = PyramidWavefrontSensorOptics(pupil_grid, pwfs_grid, separation=pupil_grid_diameter, pupil_diameter=telescope_diameter, wavelength_0=wavelength_wfs, q=3)
+    num_steps = 16
+    pwfs = ModulatedPyramidWavefrontSensorOptics(pwfs_optics, 3*wavelength_wfs/telescope_diameter, num_steps=num_steps)
 
     gen_1 = make_shifted_aperture(make_circular_aperture(diameter_of_pwfs_pupils/distance_between_pwfs_pupils * telescope_diameter), shift=(pupil_grid_diameter/2,pupil_grid_diameter/2))
     gen_2 = make_shifted_aperture(make_circular_aperture(diameter_of_pwfs_pupils/distance_between_pwfs_pupils * telescope_diameter), shift=(-pupil_grid_diameter/2,pupil_grid_diameter/2))
@@ -199,24 +208,28 @@ def main():
     gen_4 = make_shifted_aperture(make_circular_aperture(diameter_of_pwfs_pupils/distance_between_pwfs_pupils * telescope_diameter), shift=(-pupil_grid_diameter/2,-pupil_grid_diameter/2))
     pwfs_aperture = gen_1(pwfs_grid) + gen_2(pwfs_grid) + gen_3(pwfs_grid) + gen_4(pwfs_grid)
 
+    #add noise here
     camera = NoiselessDetector(pwfs_grid)
 
     wf = Wavefront(telescope_aperture, wavelength_wfs)
     wf.total_power = 1
 
-    camera.integrate(pwfs.forward(wf), dt)
+    wfs_wf = pwfs.forward(wf)
+    for el in wfs_wf:
+        camera.integrate(el, dt/num_steps)
 
     image_ref = camera.read_out()
     image_ref /= image_ref.sum()
     slopes_ref = estimate_pwfs_slopes(pwfs_aperture, pupil_grid, image_ref)
 
-    probe_amp = 0.1 * wavelength_wfs
+    probe_amp_factor = 0.1
+    probe_amp = probe_amp_factor * wavelength_wfs
 
     save_folder = Path('./modal_response/')
     save_name = 'modal_response'
     clear_directory(save_folder, save_name)
 
-    modal_basis_filename = Path(f'zernike_{num_modes:d}.pickle')
+    modal_basis_filename = Path(f'zernike_{num_modes:d}modes_{num_steps:d}steps.pickle')
 
     if modal_basis_filename.exists():
         print(f'Using {modal_basis_filename}!')
@@ -224,13 +237,12 @@ def main():
             response_matrix = pickle.load(f)
     else:
         response_matrix = []
-        for i in range(num_modes):
-            print(f'Measure response to mode {i+1} / {num_modes}')
+        for i in tqdm(range(num_modes)):
+            #print(f'Measuring WFS response to mode {i+1} of {num_modes}')
             slope = 0
 
             # Probe the phase response
-            amps = [-probe_amp, probe_amp]
-            for amp in amps:
+            for amp in [-probe_amp, probe_amp]:
 
                 deformable_mirror.flatten()
                 deformable_mirror.actuators[i] = amp
@@ -238,34 +250,25 @@ def main():
                 dm_wf = deformable_mirror.forward(wf)
                 wfs_wf = pwfs.forward(dm_wf)
 
-                camera.integrate(wfs_wf, dt)
+                for el in wfs_wf:
+                    camera.integrate(el, dt/num_steps)
+
                 wfs_image = camera.read_out()
-                wfs_image /= np.sum(wfs_image)
 
                 slopes = estimate_pwfs_slopes(pwfs_aperture, pupil_grid, wfs_image)
                 slope += slopes/amp
 
-
-            psf = prop(deformable_mirror(wf)).power
-
             response_matrix.append(slope.ravel())
-
 
         with open(modal_basis_filename, 'wb') as f:
             pickle.dump(response_matrix, f)
 
+    print('Calculating reconstruction matrix...')
     response_matrix = ModeBasis(response_matrix)
-
-    '''
-    pool = Pool()
-    pool.map(plot_sim, args)
-    make_mp4(save_folder, save_name)
-    '''
-
     rcond = 1e-3
     reconstruction_matrix = inverse_tikhonov(response_matrix.transformation_matrix, rcond=rcond, svd=None)
 
-    print('Making Mauna Kea atmosphere')
+    print('Making atmosphere...')
     layers = make_keck_atmospheric_layers(pupil_grid)
     #atmos = MultiLayerAtmosphere(layers, scintillation=True)
     atmos = MultiLayerAtmosphere(layers)
@@ -280,18 +283,18 @@ def main():
     deformable_mirror.random(0.2 * wavelength_wfs)
 
     total_time = 0
-    frame_no = 0
-    for i in range(n_iter):
+    for i in tqdm(range(n_iter)):
 
-        print(f't = {total_time:.2f} sec of {n_sec} sec | {i+1} of {n_iter}')
+        #print(f't = {total_time:.2f} sec of {n_sec} sec | {i+1} of {n_iter}')
         wf_atmos = atmos(wf)
         wf_dm = deformable_mirror.forward(wf_atmos)
-        wf_pyr = pwfs.forward(wf_dm)
+
+        wfs_wf = pwfs.forward(wf_dm)
         
-        camera.integrate(wf_pyr, dt)
+        for el in wfs_wf:
+            camera.integrate(el, dt/num_steps)
+
         wfs_image = camera.read_out()
-        #wfs_image /= np.sum(wfs_image)
-        #wfs_image = large_poisson(wfs_image).astype('float')
         
         slopes = estimate_pwfs_slopes(pwfs_aperture, pupil_grid, wfs_image)
         slopes = slopes - slopes_ref
@@ -303,21 +306,19 @@ def main():
 
         atmo_phase = atmos.phase_for(wavelength_wfs) * wavelength_wfs / (2*np.pi)
 
-        if i%10 == 0:
-            args.append((frame_no, atmo_phase, deformable_mirror.surface, wfs_image, psf, probe_amp, save_folder, save_name))
-            frame_no += 1
-
+        args.append((i, atmo_phase, deformable_mirror.surface, wfs_image, psf, probe_amp, save_folder, save_name))
 
         total_time += dt
         atmos.evolve_until(total_time)
 
-    print(f't = {total_time:.2f} sec of {n_sec} sec | {i+1} of {n_iter}')
+    #print(f't = {total_time:.2f} sec of {n_sec} sec | {i+1} of {n_iter}')
     print('Done!')
 
     pool = Pool()
-    pool.map(fast_plot_sim, args)
+    #pool.map(fast_plot_sim, args)
+    _ = process_map(fast_plot_sim, args)
 
-    make_mp4(save_folder, 'comb')
+    make_mp4(save_folder, save_name)
 
 if __name__=='__main__':
     main()
