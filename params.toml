@@ -1,0 +1,28 @@
+[telescope]
+wfs_wavelength = 750e-9
+telescope_diameter = 7.701
+pupil_resolution = 64
+
+[loop]
+freq = 2000 # Hz
+total_time = 0.5 # sec
+leakage = 0.01 # percentage
+gain = 0.001 # percentage
+
+[probe]
+probe_amp_factor = 0.1 # percentage of wfs_wavelength to use as probes for DM
+
+[reconstruction]
+rcond = 1e-3 # condition for solving reconstruction matrix, percentage
+
+[pwfs]
+wfs_len = 240 # size of detector, pixels
+distance_between_pwfs_pupils = 72 # pixels
+diameter_of_pwfs_pupils = 60 # pixels
+num_steps_modulation = 8 # number of steps in modulation circle
+
+[dm]
+num_modes = 1603
+
+[atmosphere]
+scintillation = false
