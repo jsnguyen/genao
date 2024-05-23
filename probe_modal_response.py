@@ -58,7 +58,7 @@ def parallel_modal_response(args):
         final_wf = instrument_optics.forward(wfs_wf)
 
         for el in final_wf:
-            camera.integrate(el, dt/p.num_steps_modulation)
+            camera.integrate(el, p.dt/p.num_steps_modulation)
 
         wfs_image = camera.read_out()
 
