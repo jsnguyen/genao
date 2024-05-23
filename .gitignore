@@ -8,3 +8,4 @@
 venv/
 *.pickle
 *.npy
+__pycache__

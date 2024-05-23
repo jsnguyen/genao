@@ -1,0 +1,78 @@
+from multiprocessing import Pool
+
+import numpy as np
+
+from hcipy import *
+
+import params as p
+
+def make_gemini_aperture():
+    primary_diameter = 7.701  # meter
+    spider_width = 0.01 # meter
+    spider_support_vane_width = 0.014 # meter
+    central_obscuration_ratio = 1.2968/7.701
+
+    spider_offset = [0, 0.2179]  # meter
+    spider_offset = np.array(spider_offset)
+
+    spider_angle = np.deg2rad(43.10)
+
+    mirror_edge_1 = (primary_diameter*np.cos(spider_angle), primary_diameter*np.sin(spider_angle))
+    mirror_edge_2 = (-primary_diameter*np.cos(spider_angle), primary_diameter*np.sin(spider_angle))
+    mirror_edge_3 = (-primary_diameter*np.cos(spider_angle), -primary_diameter*np.sin(spider_angle))
+    mirror_edge_4 = (primary_diameter*np.cos(spider_angle), -primary_diameter*np.sin(spider_angle))
+
+    obstructed_aperture = make_obstructed_circular_aperture(primary_diameter, central_obscuration_ratio)
+
+    spider1 = make_spider(spider_offset, mirror_edge_1, spider_width)
+    spider2 = make_spider(spider_offset, mirror_edge_2, spider_support_vane_width)
+    spider3 = make_spider(-spider_offset, mirror_edge_3, spider_width)
+    spider4 = make_spider(-spider_offset, mirror_edge_4, spider_width)
+
+    def func(grid):
+        return obstructed_aperture(grid) * spider1(grid) * spider2(grid) * spider3(grid) * spider4(grid)
+    return func
+
+def make_gpi_optics():
+
+    # probably revisit these numbers at some point?
+    pupil_grid_diameter = p.distance_between_pwfs_pupils/p.diameter_of_pwfs_pupils * p.telescope_diameter
+    pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=p.telescope_diameter)
+    pwfs_grid = make_pupil_grid(p.wfs_len, diameter=2*pupil_grid_diameter)
+
+    # here we can replace w/ gemini eventually
+    telescope_aperture = evaluate_supersampled(make_gemini_aperture(), pupil_grid, 4)
+
+    dm_modes = make_zernike_basis(p.num_modes, p.telescope_diameter, pupil_grid)
+    dm_modes = ModeBasis([mode / np.ptp(mode) for mode in dm_modes], pupil_grid)
+
+    deformable_mirror = DeformableMirror(dm_modes)
+
+    pwfs_optics = PyramidWavefrontSensorOptics(pupil_grid, pwfs_grid, separation=pupil_grid_diameter, pupil_diameter=p.telescope_diameter, wavelength_0=p.wfs_wavelength, q=3)
+    pwfs = ModulatedPyramidWavefrontSensorOptics(pwfs_optics, 3*p.wfs_wavelength/p.telescope_diameter, num_steps=p.num_steps_modulation)
+
+    wfs_wf = Wavefront(telescope_aperture, p.wfs_wavelength)
+    sci_wf = Wavefront(telescope_aperture, p.sci_wavelength)
+    wfs_wf.total_power = 1
+    sci_wf.total_power = 1
+
+    '''
+    zero_magnitude_flux = 3.9e10 #3.9e10 photon/s for a mag 0 star
+    stellar_magnitude = 5
+    wfs_wf.total_power = zero_magnitude_flux * 10**(-stellar_magnitude / 2.5)
+    sci_wf.total_power = zero_magnitude_flux * 10**(-stellar_magnitude / 2.5)
+    '''
+
+    instrument_optics_list = [deformable_mirror, pwfs]
+    instrument_optics = OpticalSystem(instrument_optics_list)
+
+    gen_1 = make_shifted_aperture(make_circular_aperture(p.diameter_of_pwfs_pupils/p.distance_between_pwfs_pupils * p.telescope_diameter), shift=(pupil_grid_diameter/2,pupil_grid_diameter/2))
+    gen_2 = make_shifted_aperture(make_circular_aperture(p.diameter_of_pwfs_pupils/p.distance_between_pwfs_pupils * p.telescope_diameter), shift=(-pupil_grid_diameter/2,pupil_grid_diameter/2))
+    gen_3 = make_shifted_aperture(make_circular_aperture(p.diameter_of_pwfs_pupils/p.distance_between_pwfs_pupils * p.telescope_diameter), shift=(pupil_grid_diameter/2,-pupil_grid_diameter/2))
+    gen_4 = make_shifted_aperture(make_circular_aperture(p.diameter_of_pwfs_pupils/p.distance_between_pwfs_pupils * p.telescope_diameter), shift=(-pupil_grid_diameter/2,-pupil_grid_diameter/2))
+    pwfs_aperture = gen_1(pwfs_grid) + gen_2(pwfs_grid) + gen_3(pwfs_grid) + gen_4(pwfs_grid)
+
+    #add noise here
+    camera = NoiselessDetector(pwfs_grid)
+
+    return pupil_grid, wfs_wf, sci_wf, instrument_optics, pwfs_aperture, camera
