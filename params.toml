@@ -9,8 +9,8 @@ pupil_resolution = 128 # pixels
 [loop]
 freq = 2000 # Hz
 total_time = 0.5 # sec
-leakage = 0.0 # percentage
-gain = 0.3 # percentage
+leakage = 0.006 # fraction less than 1
+gain = 0.8 # fraction less than 1
 
 [probe]
 probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
@@ -25,6 +25,7 @@ diameter_of_pwfs_pupils = 60 # pixels
 num_steps_modulation = 8 # number of steps in modulation circle
 oversize_factor = 1.2 # percentage oversize of the pupil on the pyramid
 mod_lambd = 3 # factor of lambda/D for the modulation radius
+i_mag = 5 # I-band magnitude
 
 [dm]
 num_modes = 1603

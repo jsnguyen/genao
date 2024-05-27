@@ -8,13 +8,13 @@ from tqdm import tqdm
 
 from gpi_ao_optics import make_gpi_optics
 from helper_funcs import *
+from probe_modal_response import probe_modal_response
 
 from params import Params
 
-def calc_strehl_ratio(psf, ref_psf):
-    return psf.ravel()[np.argmax(ref_psf.ravel())] / np.max(ref_psf)
-
 def make_plots(p, data_save_folder='ao_sim_data', frame_save_folder='ao_sim_frames', frame_save_name='ao_sim_frame'):
+
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     frame_save_folder = Path(frame_save_folder)
     make_and_clear_folder(frame_save_folder, f'{frame_save_name}*.png')
@@ -31,6 +31,7 @@ def make_plots(p, data_save_folder='ao_sim_data', frame_save_folder='ao_sim_fram
 
         raw_atmo_phase = np.load(data_save_folder / f'atmo_phase_{i:04}.npy')
         raw_dm_surf  = np.load(data_save_folder / f'dm_surf_{i:04}.npy')
+        raw_dm_surf *= telescope_aperture.shaped
         raw_wfs_image = np.load(data_save_folder / f'wfs_image_{i:04}.npy')
         raw_psf = np.load(data_save_folder / f'psf_{i:04}.npy')
 
@@ -61,13 +62,12 @@ def make_plots(p, data_save_folder='ao_sim_data', frame_save_folder='ao_sim_fram
 
     make_mp4(frame_save_folder, frame_save_name)
 
-
 def ao_simulation(p, data_save_folder='ao_sim_data'):
 
     data_save_folder = Path(data_save_folder)
     make_and_clear_folder(data_save_folder, '*.npy')
 
-    pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     spatial_resolution = p.wfs_wavelength / p.telescope_diameter
     focal_grid = make_focal_grid(q=8, num_airy=20, spatial_resolution=spatial_resolution)
@@ -131,16 +131,16 @@ def ao_simulation(p, data_save_folder='ao_sim_data'):
 def main():
     p = Params('params.toml')
 
-    p.gain = 0.8
-    for i in np.arange(0.001, 0.011, 0.001):
-        data_save_folder = f'ao_sim_data_leakage_{i:.3f}'
-        frame_save_folder = f'ao_sim_frames_leakage_{i:.3f}'
-        frame_save_name = f'ao_sim_frame_leakage_{i:.3f}'
+    #probe_modal_response(p)
 
-        p.leakage = i
+    mags = np.arange(0,15,1)
+    for i in mags:
+        p.i_mag = i
 
-        ao_simulation(p, data_save_folder=data_save_folder)
-        make_plots(p, data_save_folder=data_save_folder, frame_save_folder=frame_save_folder, frame_save_name=frame_save_name)
+        ao_simulation(p, data_save_folder='ao_sim_data_imag{i:d}')
+        make_plots(p, data_save_folder='ao_sim_data_imag{i:d}',
+                      frame_save_folder='ao_sim_frames_imag{i:d}',
+                      frame_save_name='ao_sim_frame_imag{i:d}')
 
 if __name__=='__main__':
     main()

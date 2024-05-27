@@ -204,3 +204,6 @@ def plot_sim(args):
     print(f'Saving to {save_path}')
     plt.savefig(save_path, bbox_inches='tight')
     plt.close()
+
+def calc_strehl_ratio(psf, ref_psf):
+    return psf.ravel()[np.argmax(ref_psf.ravel())] / np.max(ref_psf)

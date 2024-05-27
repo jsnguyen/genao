@@ -24,6 +24,7 @@ class Params():
         self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
         self.oversize_factor              = params['pwfs']['oversize_factor']
         self.mod_lambd                    = params['pwfs']['mod_lambd']
+        self.i_mag                        = params['pwfs']['i_mag']
         self.num_modes                    = params['dm']['num_modes']
         self.scintillation                = params['atmosphere']['scintillation']
 

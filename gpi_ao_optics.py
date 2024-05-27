@@ -59,13 +59,20 @@ def make_gpi_optics(p):
     sci_zero_mag_flux_density = 1.16e-9 # W/m^2/micrometer for H-band Gemini
 
     # convert wavelength to micrometers
-    #i_mag = 5 # guide star
-    #wfs_wf.total_power = wfs_zero_mag_flux_density*p.wfs_wavelength*1e6 * np.power(10, -i_mag / 2.5)
+    i_mag = p.i_mag # guide star
+
+    wfs_zero_mag_flux_density = 1.39e-8 # W/m^2/micrometer for i-band Gemini
+    wfs_zero_mag_power = wfs_zero_mag_flux_density * (p.wfs_wavelength*1e6) * np.pi*np.square(p.telescope_diameter/2)
+    h = 6.62607015e-34
+    c = 2.99792458e8
+    wfs_zero_mag_photon_rate = wfs_zero_mag_power / (h*c/p.wfs_wavelength)
+    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, -i_mag / 2.5)
+
     #sci_wf.total_power = sci_zero_mag_flux_density*p.sci_wavelength*1e6 * np.power(10, -i_mag / 2.5)
     #sci_wf.total_power = wfs_zero_mag_flux_density*p.wfs_wavelength*1e6 * np.power(10, -i_mag / 2.5) # this is okay for now but might want to change later...
 
-    wfs_wf.total_power = 1
-    sci_wf.total_power = 1
+    #wfs_wf.total_power = 1
+    #sci_wf.total_power = 1
 
     #central_obscuration_ratio = 1.2968/7.701
     gen_1 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(pupil_grid_diameter/2,pupil_grid_diameter/2))
@@ -79,7 +86,7 @@ def make_gpi_optics(p):
     pwfs_aperture = np.logical_or(pwfs_aperture, gen_4(pwfs_grid))
     pwfs_aperture = pwfs_aperture.astype(np.float64)
 
-    camera = NoiselessDetector(pwfs_grid)
-    #camera = NoisyDetector(pwfs_grid, dark_current_rate=0.008, read_noise=0.137)
+    #camera = NoiselessDetector(pwfs_grid)
+    camera = NoisyDetector(pwfs_grid, dark_current_rate=0.008, read_noise=0.137) # from Clarissa's paper
 
-    return pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera
+    return telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera

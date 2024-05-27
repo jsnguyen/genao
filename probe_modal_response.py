@@ -10,7 +10,6 @@ from gpi_ao_optics import make_gpi_optics
 from helper_funcs import *
 
 from params import Params
-p = Params('params.toml')
 
 # if any of these things change you have to redo the modal response
 #self.pupil_resolution             = params['telescope']['pupil_resolution']
@@ -24,11 +23,11 @@ p = Params('params.toml')
 #self.mod_lambd                    = params['pwfs']['mod_lambd']
 #self.num_modes                    = params['dm']['num_modes']
 
-def probe_modal_response():
+def probe_modal_response(p):
 
     reconstruction_matrix_filename = Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
 
-    pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     nonzero = int(np.count_nonzero(pwfs_aperture)/4*2) # divide by 4 for 1 pupil, multiply by 2 for x and y slopes
     response_matrix = np.zeros((nonzero, p.num_modes))
@@ -61,9 +60,3 @@ def probe_modal_response():
     np.save(reconstruction_matrix_filename, reconstruction_matrix)
 
     print('Done!')
-
-def main():
-    probe_modal_response()
-
-if __name__=='__main__':
-    main()
