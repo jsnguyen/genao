@@ -108,7 +108,7 @@ def make_and_clear_folder(dir, clear=None):
         for fn in sorted(dir.glob(clear)):
             fn.unlink()
 
-def estimate_pwfs_slopes(pwfs_aperture, pupil_grid, img):
+def estimate_pwfs_slopes(img, aperture_mask):
 
     image = img.shaped
     sub_shape = image.grid.shape // 2
@@ -130,26 +130,46 @@ def estimate_pwfs_slopes(pwfs_aperture, pupil_grid, img):
     # I_c top right
     # I_d bottom right
 
-    reshaped_aperture = pwfs_aperture.shaped[:sub_shape[0], :sub_shape[1]]
+    reshaped_aperture = aperture_mask.shaped[:sub_shape[0], :sub_shape[1]]
 
     I_x = I_x[reshaped_aperture > 0]
     I_y = I_y[reshaped_aperture > 0]
 
-    res = Field([I_x, I_y], pupil_grid)
-    return res
+    return np.array([I_x, I_y])
 
 def fast_plot_sim(args):
-    i, atmos_phase, dm_surf, wfs_img, psf, probe_amp, max_time, times, strehls, save_folder, save_name = args
+    i, atmos_phase, dm_surf, wfs_img, psf, times, strehls, max_time, save_folder, save_name = args
 
     size = (300,300)
 
-    img_atmo = array_to_pil_image(atmos_phase.shaped, size=size, vmin=-10e-6, vmax=10e-6)
-    img_dm = array_to_pil_image(dm_surf.shaped, size=size, vmin=-1e-7, vmax=1e-7)
-    img_wfs = array_to_pil_image(wfs_img.shaped, size=size, vmin=-probe_amp, vmax=probe_amp)
-    img_psf = array_to_pil_image(psf.shaped, log=True, size=size, vmin=1e-9, vmax=1e-3)
-    img_strehl = pil_plot(times, strehls, size=size, x_vmin=0, x_vmax=max_time, y_vmin=0, y_vmax=1)
+    img_atmo = array_to_pil_image(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
+    img_dm = array_to_pil_image(dm_surf, size=size, vmin=-1e-4, vmax=1e-4)
+    img_wfs = array_to_pil_image(wfs_img, size=size, vmin=-1, vmax=1)
+    img_psf = array_to_pil_image(psf, log=True, size=size, vmin=1e-9, vmax=1e-3)
+ 
+    img_strehl = pil_plot(times, strehls, size=(600,600), x_vmin=0, x_vmax=max_time, y_vmin=0, y_vmax=1)
 
-    imgs = np.hstack([img_atmo, img_dm, img_wfs, img_psf, img_strehl])
+    a = np.hstack([img_atmo, img_dm])
+    b = np.hstack([img_wfs, img_psf])
+    c = np.vstack([a, b])
+    imgs = np.hstack([c, img_strehl])
+
+    #imgs = map_value_to_color(imgs)
+
+    imgs_comb = Image.fromarray(imgs)
+    save_path = save_folder / f'{save_name}_{i:04}.png'
+    #print(f'Saving to {save_path}')
+    imgs_comb.save(save_path)
+
+def fast_plot_modal_basis(args):
+    i, dm_surf, wfs_img, save_folder, save_name = args
+
+    size = (300,300)
+
+    img_dm = array_to_pil_image(dm_surf.shaped, size=size, vmin=-1e-5, vmax=1e-5)
+    img_wfs = array_to_pil_image(wfs_img.shaped, size=size, vmin=-1, vmax=1)
+
+    imgs = np.hstack([img_dm, img_wfs])
 
     #imgs = map_value_to_color(imgs)
 

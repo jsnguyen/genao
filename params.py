@@ -1,26 +1,33 @@
 import tomllib
 
-params_filename = 'params.toml'
-with open(params_filename, 'rb') as f:
-    params = tomllib.load(f)
+class Params():
+    def __init__(self, params_filename):
 
-wfs_wavelength               = params['telescope']['wfs_wavelength']
-sci_wavelength               = params['telescope']['wfs_wavelength']
-telescope_diameter           = params['telescope']['telescope_diameter']
-pupil_resolution             = params['telescope']['pupil_resolution']
-freq                         = params['loop']['freq']
-total_time                   = params['loop']['total_time']
-leakage                      = params['loop']['leakage']
-gain                         = params['loop']['gain']
-probe_amp_factor             = params['probe']['probe_amp_factor']
-rcond                        = params['reconstruction']['rcond']
-wfs_len                      = params['pwfs']['wfs_len']
-distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
-diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
-num_steps_modulation         = params['pwfs']['num_steps_modulation']
-num_modes                    = params['dm']['num_modes']
-scintillation                = params['atmosphere']['scintillation']
+        with open(params_filename, 'rb') as f:
+            params = tomllib.load(f)
 
-# derived quantities
-dt = 1/freq
-n_iter = int(total_time/dt)
+        self.wfs_wavelength               = params['telescope']['wfs_wavelength']
+        self.sci_wavelength               = params['telescope']['sci_wavelength']
+        self.wfs_bandpass                 = params['telescope']['wfs_bandpass']
+        self.sci_bandpass                 = params['telescope']['sci_bandpass']
+        self.telescope_diameter           = params['telescope']['telescope_diameter']
+        self.pupil_resolution             = params['telescope']['pupil_resolution']
+        self.freq                         = params['loop']['freq']
+        self.total_time                   = params['loop']['total_time']
+        self.leakage                      = params['loop']['leakage']
+        self.gain                         = params['loop']['gain']
+        self.probe_amp_factor             = params['probe']['probe_amp_factor']
+        self.rcond                        = params['reconstruction']['rcond']
+        self.wfs_len                      = params['pwfs']['wfs_len']
+        self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
+        self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
+        self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
+        self.oversize_factor              = params['pwfs']['oversize_factor']
+        self.mod_lambd                    = params['pwfs']['mod_lambd']
+        self.num_modes                    = params['dm']['num_modes']
+        self.scintillation                = params['atmosphere']['scintillation']
+
+        # derived quantities
+        self.dt = 1/self.freq
+        self.n_iter = int(self.total_time/self.dt)
+        self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
