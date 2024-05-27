@@ -8,19 +8,22 @@ from tqdm import tqdm
 
 from gpi_ao_optics import make_gpi_optics
 from helper_funcs import *
-from probe_modal_response import probe_modal_response
 
-from params import Params
+def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_name):
 
-def make_plots(p, data_save_folder='ao_sim_data', frame_save_folder='ao_sim_frames', frame_save_name='ao_sim_frame'):
+    data_save_folder = p.data_path_prefix / data_save_folder
+
+    frame_save_folder = p.frame_path_prefix / frame_save_folder
+    video_save_folder = p.video_path
+
+    frame_save_folder.mkdir(exist_ok=True, parents=True)
+    video_save_folder.mkdir(exist_ok=True, parents=True)
+    clear_folder(frame_save_folder, f'{frame_save_name}*.png')
+    clear_folder(video_save_folder, f'{frame_save_name}.mp4')
+
+    raw_reference_psf = np.load(data_save_folder / f'reference_psf.npy')
 
     telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
-
-    frame_save_folder = Path(frame_save_folder)
-    make_and_clear_folder(frame_save_folder, f'{frame_save_name}*.png')
-
-    data_save_folder = Path(data_save_folder)
-    raw_reference_psf = np.load(data_save_folder / f'reference_psf.npy')
 
     args = []
     times = []
@@ -60,12 +63,14 @@ def make_plots(p, data_save_folder='ao_sim_data', frame_save_folder='ao_sim_fram
         res = tqdm(pool.imap(fast_plot_sim, args), total=len(args))
         tuple(res)
 
-    make_mp4(frame_save_folder, frame_save_name)
+    make_mp4(frame_save_folder, video_save_folder, frame_save_name)
 
-def ao_simulation(p, data_save_folder='ao_sim_data'):
+def closed_loop(p, data_save_folder):
 
-    data_save_folder = Path(data_save_folder)
-    make_and_clear_folder(data_save_folder, '*.npy')
+    data_save_folder = p.data_path_prefix / data_save_folder
+
+    data_save_folder.mkdir(exist_ok=True, parents=True)
+    clear_folder(data_save_folder, '*.npy')
 
     telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
@@ -85,7 +90,7 @@ def ao_simulation(p, data_save_folder='ao_sim_data'):
     reference_slopes = estimate_pwfs_slopes(reference_wfs_image, pwfs_aperture)
     np.save(data_save_folder / f'reference_wfs_image.npy', reference_wfs_image.shaped)
 
-    reconstruction_matrix_filename = Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
+    reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
     reconstruction_matrix = np.load(reconstruction_matrix_filename)
 
     print('Making atmosphere...')
@@ -127,20 +132,3 @@ def ao_simulation(p, data_save_folder='ao_sim_data'):
         atmos.evolve_until(iter_time)
 
     print('Done!')
-
-def main():
-    p = Params('params.toml')
-
-    #probe_modal_response(p)
-
-    mags = np.arange(0,15,1)
-    for i in mags:
-        p.i_mag = i
-
-        ao_simulation(p, data_save_folder='ao_sim_data_imag{i:d}')
-        make_plots(p, data_save_folder='ao_sim_data_imag{i:d}',
-                      frame_save_folder='ao_sim_frames_imag{i:d}',
-                      frame_save_name='ao_sim_frame_imag{i:d}')
-
-if __name__=='__main__':
-    main()

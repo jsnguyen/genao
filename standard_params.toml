@@ -25,10 +25,15 @@ diameter_of_pwfs_pupils = 60 # pixels
 num_steps_modulation = 8 # number of steps in modulation circle
 oversize_factor = 1.2 # percentage oversize of the pupil on the pyramid
 mod_lambd = 3 # factor of lambda/D for the modulation radius
-i_mag = 5 # I-band magnitude
+i_mag = 0 # I-band magnitude
 
 [dm]
 num_modes = 1603
 
 [atmosphere]
 scintillation = false
+
+[output]
+data_save_folder  = "ao_sim_data"
+frame_save_folder = "ao_sim_frames"
+frame_save_name   = "sim"

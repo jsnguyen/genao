@@ -40,24 +40,12 @@ def rescale(arr, lo, hi, vmin=None, vmax=None):
 
     return arr
 
-def array_to_pil_image(arr, size=None, size_multiplier=1, log=False, vmin=None, vmax=None):
-
-    if vmin:
-        arr[arr < vmin] = vmin
-    
-    if vmax:
-        arr[arr > vmax] = vmax
+def array_to_pil_image(arr, size=None, integer_scaling=1, log=False, vmin=None, vmax=None):
 
     if log:
         arr = np.log10(arr)
 
-    arr = arr - arr.min() # shift up to zero
-    arr = arr / arr.max()
-
-    hi = 255
-
-    arr = arr * hi
-
+    arr = rescale(arr, 0, 255)
     arr = arr.astype(np.uint8)
     
     # Create and save the image
@@ -65,8 +53,8 @@ def array_to_pil_image(arr, size=None, size_multiplier=1, log=False, vmin=None, 
     sy, sx = arr.shape
 
     # used for integer factor sizing
-    if size_multiplier > 1:
-        image = image.resize((sx*size_multiplier, sy*size_multiplier), Image.Resampling.NEAREST)
+    if integer_scaling > 1:
+        image = image.resize((sx*integer_scaling, sy*integer_scaling), Image.Resampling.NEAREST)
 
     # used for sizing to any scale
     if size:
@@ -99,11 +87,10 @@ def pil_plot(plot_xs, plot_ys, x_vmin=None, x_vmax=None, y_vmin=None, y_vmax=Non
 
     return img
 
-def make_mp4(save_folder, save_name):
-    subprocess.Popen(['ffmpeg', '-y', '-r', '16', '-i', f'{save_folder}/{save_name}_%04d.png', '-vcodec', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', f'./{save_name}.mp4'])
+def make_mp4(frame_folder, save_folder, name):
+    subprocess.Popen(['ffmpeg', '-y', '-r', '16', '-i', f'{frame_folder}/{name}_%04d.png', '-vcodec', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', f'./{save_folder}/{name}.mp4'])
 
-def make_and_clear_folder(dir, clear=None):
-    dir.mkdir(exist_ok=True, parents=True)
+def clear_folder(dir, clear=None):
     if clear:
         for fn in sorted(dir.glob(clear)):
             fn.unlink()
@@ -143,9 +130,9 @@ def fast_plot_sim(args):
     size = (300,300)
 
     img_atmo = array_to_pil_image(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
-    img_dm = array_to_pil_image(dm_surf, size=size, vmin=-1e-4, vmax=1e-4)
-    img_wfs = array_to_pil_image(wfs_img, size=size, vmin=-1, vmax=1)
-    img_psf = array_to_pil_image(psf, log=True, size=size, vmin=1e-9, vmax=1e-3)
+    img_dm   = array_to_pil_image(dm_surf, size=size, vmin=-1e-4, vmax=1e-4)
+    img_wfs  = array_to_pil_image(wfs_img/np.mean(wfs_img), size=size, vmin=0, vmax=3)
+    img_psf  = array_to_pil_image(psf, log=True, size=size, vmin=1e-9, vmax=1e-3)
  
     img_strehl = pil_plot(times, strehls, size=(600,600), x_vmin=0, x_vmax=max_time, y_vmin=0, y_vmax=1)
 

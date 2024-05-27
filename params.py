@@ -1,4 +1,5 @@
 import tomllib
+from pathlib import Path
 
 class Params():
     def __init__(self, params_filename):
@@ -27,8 +28,15 @@ class Params():
         self.i_mag                        = params['pwfs']['i_mag']
         self.num_modes                    = params['dm']['num_modes']
         self.scintillation                = params['atmosphere']['scintillation']
+        self.data_save_folder             = Path(params['output']['data_save_folder'])
+        self.frame_save_folder            = Path(params['output']['frame_save_folder'])
+        self.frame_save_name              = params['output']['frame_save_name']
 
         # derived quantities
         self.dt = 1/self.freq
         self.n_iter = int(self.total_time/self.dt)
         self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
+
+        self.data_path_prefix  = Path('data')
+        self.frame_path_prefix = Path('frames')
+        self.video_path = Path('videos')

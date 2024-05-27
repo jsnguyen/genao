@@ -63,16 +63,16 @@ def make_gpi_optics(p):
 
     wfs_zero_mag_flux_density = 1.39e-8 # W/m^2/micrometer for i-band Gemini
     wfs_zero_mag_power = wfs_zero_mag_flux_density * (p.wfs_wavelength*1e6) * np.pi*np.square(p.telescope_diameter/2)
-    h = 6.62607015e-34
-    c = 2.99792458e8
-    wfs_zero_mag_photon_rate = wfs_zero_mag_power / (h*c/p.wfs_wavelength)
+    h = 6.62607015e-34 # planck's constant
+    c = 2.99792458e8 # speed of light
+    wfs_zero_mag_photon_rate = wfs_zero_mag_power / (h*c/p.wfs_wavelength) # units of photons/s
     wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, -i_mag / 2.5)
 
     #sci_wf.total_power = sci_zero_mag_flux_density*p.sci_wavelength*1e6 * np.power(10, -i_mag / 2.5)
     #sci_wf.total_power = wfs_zero_mag_flux_density*p.wfs_wavelength*1e6 * np.power(10, -i_mag / 2.5) # this is okay for now but might want to change later...
 
     #wfs_wf.total_power = 1
-    #sci_wf.total_power = 1
+    sci_wf.total_power = 1
 
     #central_obscuration_ratio = 1.2968/7.701
     gen_1 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(pupil_grid_diameter/2,pupil_grid_diameter/2))
