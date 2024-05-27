@@ -23,7 +23,7 @@ from params import Params
 #self.mod_lambd                    = params['pwfs']['mod_lambd']
 #self.num_modes                    = params['dm']['num_modes']
 
-def probe_modal_response(p, data_save_folder):
+def probe_modal_response(p):
 
     reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
 
