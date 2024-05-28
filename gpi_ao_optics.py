@@ -36,7 +36,7 @@ def make_gpi_optics(p):
     # probably revisit these numbers at some point?
     pupil_grid_diameter = p.distance_between_pwfs_pupils/p.diameter_of_pwfs_pupils * p.telescope_diameter
     pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=pupil_grid_diameter)
-    pwfs_grid = make_pupil_grid(p.wfs_len, diameter=2*pupil_grid_diameter)
+    pwfs_grid = make_pupil_grid(p.wfs_pixel_len/p.binning, diameter=2*pupil_grid_diameter)
 
     # here we can replace w/ gemini eventually
     telescope_aperture = evaluate_supersampled(make_gemini_aperture(), pupil_grid, 8)
@@ -61,7 +61,8 @@ def make_gpi_optics(p):
     # convert wavelength to micrometers
     wfs_zero_mag_flux_density = 1.39e-8 # W/m^2/micrometer for i-band Gemini
     light_collecting_area = np.pi*(np.square(p.telescope_diameter/2) - np.square(p.secondary_diameter/2)) # For Gemini North, ignore the spider vanes b/c they're pretty thin
-    wfs_zero_mag_power = wfs_zero_mag_flux_density * (p.wfs_wavelength*1e6) * light_collecting_area
+    # emgain part here is kinda hacky
+    wfs_zero_mag_power = p.emgain * p.emgain_slope * wfs_zero_mag_flux_density * (p.wfs_wavelength*1e6) * light_collecting_area
     h = 6.62607015e-34 # planck's constant
     c = 2.99792458e8 # speed of light
     wfs_zero_mag_photon_rate = wfs_zero_mag_power / (h*c/p.wfs_wavelength) # units of photons/s
@@ -84,12 +85,6 @@ def make_gpi_optics(p):
     pwfs_aperture = pwfs_aperture.astype(np.float64)
 
     # camera = NoiselessDetector(pwfs_grid)
+    camera = NoisyDetector(pwfs_grid, dark_current_rate=0.008, read_noise=0.137) # from Clarissa's paper
 
-    # note that the emgain factor here is just what we set on the NUVU camera
-    # it does not correspond to the factor we are multiplying by!
-    # emgain * emgain_slope is the factor
-    emgain_slope = 0.07 # units of [photoelectron multiplication factor / emgain setting]
-    camera = NoisyDetector(pwfs_grid, subsampling=p.binning, dark_current_rate=0.008, read_noise=0) # from Clarissa's paper
-    add_noise = lambda img: make_emccd_noise(img, 0.137, p.emgain*emgain_slope)
-
-    return telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise
+    return telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera

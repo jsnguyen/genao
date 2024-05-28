@@ -18,7 +18,7 @@ probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
 rcond = 1e-3 # condition for solving reconstruction matrix, percentage
 
 [pwfs]
-wfs_len = 240 # size of detector, pixels
+wfs_pixel_len = 240 # size of detector, pixels
 distance_between_pwfs_pupils = 72 # pixels
 diameter_of_pwfs_pupils = 60 # pixels
 num_steps_modulation = 8 # number of steps in modulation circle

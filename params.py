@@ -18,7 +18,7 @@ class Params():
         self.gain                         = params['loop']['gain']
         self.probe_amp_factor             = params['probe']['probe_amp_factor']
         self.rcond                        = params['reconstruction']['rcond']
-        self.wfs_len                      = params['pwfs']['wfs_len']
+        self.wfs_pixel_len                = params['pwfs']['wfs_pixel_len']
         self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
         self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
         self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
@@ -49,3 +49,8 @@ class Params():
         self.data_path_prefix.mkdir(exist_ok=True, parents=True)
         self.frame_path_prefix.mkdir(exist_ok=True, parents=True)
         self.video_path.mkdir(exist_ok=True, parents=True)
+
+        # note that the emgain factor here is just what we set on the NUVU camera
+        # it does not correspond to the factor we are multiplying by!
+        # emgain * emgain_slope is the factor
+        self.emgain_slope = 0.07 # rough estimate from clarissa's data, units of [photoelectron multiplication factor / emgain setting]
