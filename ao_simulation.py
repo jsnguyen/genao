@@ -23,7 +23,7 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
 
     raw_reference_psf = np.load(data_save_folder / f'reference_psf.npy')
 
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     args = []
     times = []
@@ -72,7 +72,7 @@ def closed_loop(p, data_save_folder):
     data_save_folder.mkdir(exist_ok=True, parents=True)
     clear_folder(data_save_folder, '*.npy')
 
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     spatial_resolution = p.wfs_wavelength / p.telescope_diameter
     focal_grid = make_focal_grid(q=8, num_airy=20, spatial_resolution=spatial_resolution)
@@ -87,7 +87,6 @@ def closed_loop(p, data_save_folder):
         camera.integrate(el, p.dt/p.num_steps_modulation)
 
     reference_wfs_image = camera.read_out()
-    reference_wfs_image = add_noise(reference_wfs_image)
     reference_slopes = estimate_pwfs_slopes(reference_wfs_image, pwfs_aperture)
     np.save(data_save_folder / f'reference_wfs_image.npy', reference_wfs_image.shaped)
 
@@ -113,7 +112,6 @@ def closed_loop(p, data_save_folder):
             camera.integrate(el, p.dt/p.num_steps_modulation)
 
         wfs_image = camera.read_out()
-        wfs_image = add_noise(wfs_image)
 
         slopes = estimate_pwfs_slopes(wfs_image, pwfs_aperture)
         slopes = slopes - reference_slopes

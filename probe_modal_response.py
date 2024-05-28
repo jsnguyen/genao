@@ -28,7 +28,7 @@ def probe_modal_response(p):
     reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
 
     p.i_mag = 0 # assume a really bright star
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
     nonzero = int(np.count_nonzero(pwfs_aperture)/4*2) # divide by 4 for 1 pupil, multiply by 2 for x and y slopes
     response_matrix = np.zeros((nonzero, p.num_modes))
@@ -48,7 +48,6 @@ def probe_modal_response(p):
                 camera.integrate(el, p.dt/p.num_steps_modulation)
 
             wfs_image = camera.read_out()
-            wfs_image = add_noise(wfs_image)
 
             est = estimate_pwfs_slopes(wfs_image, pwfs_aperture)
             slope = slope + est.ravel()/(2*amp)
