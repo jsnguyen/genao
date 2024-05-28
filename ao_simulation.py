@@ -23,7 +23,7 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
 
     raw_reference_psf = np.load(data_save_folder / f'reference_psf.npy')
 
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
+    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise = make_gpi_optics(p)
 
     args = []
     times = []
