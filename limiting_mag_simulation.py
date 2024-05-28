@@ -16,7 +16,7 @@ def main():
     counter = 0
     for b in binning:
 
-        p.binning = b
+        p.wfs_len/=b
 
         for mag in mags:
 
