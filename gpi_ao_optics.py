@@ -66,12 +66,7 @@ def make_gpi_optics(p):
     c = 2.99792458e8 # speed of light
     wfs_zero_mag_photon_rate = wfs_zero_mag_power / (h*c/p.wfs_wavelength) # units of photons/s
     
-    # "faking" an EMCCD here
-    # can probably do more advanced stuff later
-    # emgain_slope is about 0.07
-    emgain = 1000
-    emgain_slope = 0.07 # multiplication factor / emgain
-    wfs_wf.total_power = emgain*emgain_slope*wfs_zero_mag_photon_rate * np.power(10, -p.i_mag / 2.5)
+    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, -p.i_mag / 2.5)
 
     #wfs_wf.total_power = 1
     sci_wf.total_power = 1
@@ -88,7 +83,13 @@ def make_gpi_optics(p):
     pwfs_aperture = np.logical_or(pwfs_aperture, gen_4(pwfs_grid))
     pwfs_aperture = pwfs_aperture.astype(np.float64)
 
-    #camera = NoiselessDetector(pwfs_grid)
-    camera = NoisyDetector(pwfs_grid, dark_current_rate=0.008, read_noise=0.137) # from Clarissa's paper
+    # camera = NoiselessDetector(pwfs_grid)
 
-    return telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera
+    # note that the emgain factor here is just what we set on the NUVU camera
+    # it does not correspond to the factor we are multiplying by!
+    # emgain * emgain_slope is the factor
+    emgain_slope = 0.07 # units of [photoelectron multiplication factor / emgain setting]
+    camera = NoisyDetector(pwfs_grid, subsampling=p.binning, dark_current_rate=0.008, read_noise=0) # from Clarissa's paper
+    add_noise = lambda img: make_emccd_noise(img, 0.137, p.emgain*emgain_slope)
+
+    return telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera, add_noise

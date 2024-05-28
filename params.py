@@ -25,6 +25,8 @@ class Params():
         self.oversize_factor              = params['pwfs']['oversize_factor']
         self.mod_lambd                    = params['pwfs']['mod_lambd']
         self.i_mag                        = params['pwfs']['i_mag']
+        self.binning                      = params['pwfs']['binning']
+        self.emgain                       = params['pwfs']['emgain']
         self.num_modes                    = params['dm']['num_modes']
         self.scintillation                = params['atmosphere']['scintillation']
         self.data_save_folder             = Path(params['output']['data_save_folder'])
