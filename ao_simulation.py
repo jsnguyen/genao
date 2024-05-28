@@ -90,7 +90,7 @@ def closed_loop(p, data_save_folder):
     reference_slopes = estimate_pwfs_slopes(reference_wfs_image, pwfs_aperture)
     np.save(data_save_folder / f'reference_wfs_image.npy', reference_wfs_image.shaped)
 
-    reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:}pres.npy')
+    reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:d}pres_binning{p.binning:d}.npy')
     reconstruction_matrix = np.load(reconstruction_matrix_filename)
 
     print('Making atmosphere...')
