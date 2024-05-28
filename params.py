@@ -11,7 +11,6 @@ class Params():
         self.sci_wavelength               = params['telescope']['sci_wavelength']
         self.wfs_bandpass                 = params['telescope']['wfs_bandpass']
         self.sci_bandpass                 = params['telescope']['sci_bandpass']
-        self.telescope_diameter           = params['telescope']['telescope_diameter']
         self.pupil_resolution             = params['telescope']['pupil_resolution']
         self.freq                         = params['loop']['freq']
         self.total_time                   = params['loop']['total_time']
