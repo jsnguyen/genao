@@ -37,6 +37,14 @@ class Params():
         self.n_iter = int(self.total_time/self.dt)
         self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
 
+        # constants
+        self.telescope_diameter = 7.701
+        self.secondary_diameter = 1.2968
+
         self.data_path_prefix  = Path('data')
         self.frame_path_prefix = Path('frames')
         self.video_path = Path('videos')
+
+        self.data_path_prefix.mkdir(exist_ok=True, parents=True)
+        self.frame_path_prefix.mkdir(exist_ok=True, parents=True)
+        self.video_path.mkdir(exist_ok=True, parents=True)
