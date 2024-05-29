@@ -6,7 +6,7 @@ import numpy as np
 from hcipy import *
 from tqdm import tqdm
 
-from gpi_ao_optics import *
+from ao_optics import *
 from helper_funcs import *
 
 def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_name):
@@ -23,7 +23,10 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
 
     raw_reference_psf = np.load(data_save_folder / f'reference_psf.npy')
 
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
+    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
+    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    deformable_mirror, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
+    pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
 
     args = []
     times = []
@@ -55,7 +58,6 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
                          frame_save_name))
 
             frame_num += 1
-
         iter_time += p.dt
 
     print('Plotting...')
@@ -72,13 +74,12 @@ def closed_loop(p, data_save_folder):
     data_save_folder.mkdir(exist_ok=True, parents=True)
     clear_folder(data_save_folder, '*.npy')
 
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
+    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
+    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    deformable_mirror, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
+    pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
 
-    spatial_resolution = p.wfs_wavelength / p.telescope_diameter
-    focal_grid = make_focal_grid(q=8, num_airy=20, spatial_resolution=spatial_resolution)
-    prop = FraunhoferPropagator(pupil_grid, focal_grid)
-
-    reference_psf = prop(sci_wf).power / sci_wf.total_power
+    reference_psf = prop.forward(sci_wf).power / sci_wf.total_power
     np.save(data_save_folder / f'reference_psf.npy', reference_psf.shaped)
 
     dm_wf = deformable_mirror.forward(wfs_wf)
@@ -87,7 +88,7 @@ def closed_loop(p, data_save_folder):
         camera.integrate(el, p.dt/p.num_steps_modulation)
 
     reference_wfs_image = camera.read_out()
-    reference_slopes = estimate_pwfs_slopes(reference_wfs_image, pwfs_aperture)
+    reference_slopes = estimate_pwfs_slopes(reference_wfs_image, pyramid_pupil_mask)
     np.save(data_save_folder / f'reference_wfs_image.npy', reference_wfs_image.shaped)
 
     reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:d}pres_binning{p.binning:d}.npy')
@@ -113,15 +114,14 @@ def closed_loop(p, data_save_folder):
 
         wfs_image = camera.read_out()
 
-        slopes = estimate_pwfs_slopes(wfs_image, pwfs_aperture)
+        slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask)
         slopes = slopes - reference_slopes
         slopes = slopes.ravel()
 
         deformable_mirror.actuators = (1-p.leakage) * deformable_mirror.actuators - p.gain * reconstruction_matrix.dot(slopes)
 
-        psf = prop(deformable_mirror.forward(atmo_sci_wf)).power / sci_wf.total_power
-
         atmo_phase = atmos.phase_for(p.wfs_wavelength) * p.wfs_wavelength / (2*np.pi)
+        psf = prop.forward(deformable_mirror.forward(atmo_sci_wf)).power / sci_wf.total_power
 
         np.save(data_save_folder / f'atmo_phase_{i:04}.npy', atmo_phase.shaped)
         np.save(data_save_folder / f'dm_surf_{i:04}.npy', deformable_mirror.surface.shaped)

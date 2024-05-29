@@ -6,7 +6,7 @@ from params import Params
 def main():
     p = Params('standard_params.toml')
 
-    #probe_modal_response(p)
+    probe_modal_response(p)
     closed_loop(p, p.data_save_folder)
     make_closed_loop_plots(p, p.data_save_folder, p.frame_save_folder, p.frame_save_name)
 

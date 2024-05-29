@@ -12,6 +12,9 @@ class Params():
         self.wfs_bandpass                 = params['telescope']['wfs_bandpass']
         self.sci_bandpass                 = params['telescope']['sci_bandpass']
         self.pupil_resolution             = params['telescope']['pupil_resolution']
+        self.focal_resolution             = params['telescope']['focal_resolution']
+        self.focal_n_lambd                = params['telescope']['focal_n_lambd']
+        self.supersample                  = params['telescope']['supersample']
         self.freq                         = params['loop']['freq']
         self.total_time                   = params['loop']['total_time']
         self.leakage                      = params['loop']['leakage']
@@ -27,6 +30,7 @@ class Params():
         self.i_mag                        = params['pwfs']['i_mag']
         self.binning                      = params['pwfs']['binning']
         self.emgain                       = params['pwfs']['emgain']
+        self.modal_basis                  = params['dm']['modal_basis']
         self.num_modes                    = params['dm']['num_modes']
         self.scintillation                = params['atmosphere']['scintillation']
         self.data_save_folder             = Path(params['output']['data_save_folder'])
@@ -54,3 +58,10 @@ class Params():
         # it does not correspond to the factor we are multiplying by!
         # emgain * emgain_slope is the factor
         self.emgain_slope = 0.07 # rough estimate from clarissa's data, units of [photoelectron multiplication factor / emgain setting]
+        self.emccd_dark_current = 0.008 # photoelectrons/pixel/sec
+        self.emccd_read_noise = 0.137 # photoelectrons/pixel
+
+        self.pupil_grid_diameter = self.distance_between_pwfs_pupils/self.diameter_of_pwfs_pupils * self.telescope_diameter
+
+        self.zero_mag_flux_density_gemini_i = 1.39e-8 # W/m^2/micrometer for i-band Gemini
+        self.zero_mag_flux_density_gemini_h = 1.16e-9 # W/m^2/micrometer for H-band Gemini

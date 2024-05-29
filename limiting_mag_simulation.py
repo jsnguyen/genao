@@ -8,8 +8,6 @@ from params import Params
 def main():
     p = Params('standard_params.toml')
 
-    probe_modal_response(p)
-
     binning = np.arange(1,5,1)
     mags = np.arange(7,15,1)
 
@@ -17,6 +15,7 @@ def main():
     for b in binning:
 
         p.wfs_len/=b
+        probe_modal_response(p)
 
         for mag in mags:
 

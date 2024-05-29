@@ -6,7 +6,7 @@ import numpy as np
 from hcipy import *
 from tqdm import tqdm
 
-from gpi_ao_optics import *
+from ao_optics import *
 from helper_funcs import *
 
 from params import Params
@@ -25,12 +25,14 @@ from params import Params
 
 def probe_modal_response(p):
 
-    reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:d}pres_binning{p.binning:d}.npy')
-
     p.i_mag = 0 # assume a really bright star
-    telescope_aperture, pupil_grid, wfs_wf, sci_wf, deformable_mirror, pyramid, pwfs_aperture, camera = make_gpi_optics(p)
 
-    nonzero = int(np.count_nonzero(pwfs_aperture)/4*2) # divide by 4 for 1 pupil, multiply by 2 for x and y slopes
+    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
+    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    deformable_mirror, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
+    pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
+
+    nonzero = int(np.count_nonzero(pyramid_pupil_mask)/4*2) # divide by 4 for 1 pupil, multiply by 2 for x and y slopes
     response_matrix = np.zeros((nonzero, p.num_modes))
 
     for i in tqdm(range(p.num_modes)):
@@ -49,7 +51,7 @@ def probe_modal_response(p):
 
             wfs_image = camera.read_out()
 
-            est = estimate_pwfs_slopes(wfs_image, pwfs_aperture)
+            est = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask)
             slope = slope + est.ravel()/(2*amp)
 
         response_matrix[:,i] += slope
@@ -58,6 +60,7 @@ def probe_modal_response(p):
     response_matrix = ModeBasis(response_matrix)
     reconstruction_matrix = inverse_tikhonov(response_matrix.transformation_matrix, rcond=p.rcond, svd=None)
 
+    reconstruction_matrix_filename = p.data_path_prefix / Path(f'reconstruction_zernike_{p.num_modes:d}modes_{p.num_steps_modulation:d}steps_{p.pupil_resolution:d}pres_binning{p.binning:d}.npy')
     np.save(reconstruction_matrix_filename, reconstruction_matrix)
 
     print('Done!')

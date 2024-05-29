@@ -9,3 +9,5 @@ venv/
 *.pickle
 *.npy
 __pycache__
+gpi2_coronagraphs
+*.fits
