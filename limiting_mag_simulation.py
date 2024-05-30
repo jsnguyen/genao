@@ -14,7 +14,7 @@ def main():
     counter = 0
     for b in binning:
 
-        p.wfs_len/=b
+        p.binning = b
         probe_modal_response(p)
 
         for mag in mags:

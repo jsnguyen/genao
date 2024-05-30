@@ -88,7 +88,7 @@ def pil_plot(plot_xs, plot_ys, x_vmin=None, x_vmax=None, y_vmin=None, y_vmax=Non
     return img
 
 def make_mp4(frame_folder, save_folder, name):
-    subprocess.Popen(['ffmpeg', '-y', '-r', '16', '-i', f'{frame_folder}/{name}_%04d.png', '-vcodec', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', f'./{save_folder}/{name}.mp4'])
+    subprocess.Popen(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-r', '16', '-i', f'{frame_folder}/{name}_%04d.png', '-vcodec', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', f'./{save_folder}/{name}.mp4'])
 
 def clear_folder(dir, clear=None):
     if clear:
