@@ -1,6 +1,18 @@
 import tomllib
 from pathlib import Path
 
+# if any of these things change you have to redo the modal response
+#self.pupil_resolution             = params['telescope']['pupil_resolution']
+#probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
+#self.wfs_len                      = params['pwfs']['wfs_len']
+#self.rcond = 1e-3 # condition for solving reconstruction matrix, percentage
+#self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
+#self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
+#self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
+#self.oversize_factor              = params['pwfs']['oversize_factor']
+#self.mod_lambd                    = params['pwfs']['mod_lambd']
+#self.num_modes                    = params['dm']['num_modes']
+
 class Params():
     def __init__(self, params_filename):
 
@@ -65,3 +77,18 @@ class Params():
 
         self.zero_mag_flux_density_gemini_i = 1.39e-8 # W/m^2/micrometer for i-band Gemini
         self.zero_mag_flux_density_gemini_h = 1.16e-9 # W/m^2/micrometer for H-band Gemini
+
+        # obtained from gpipsfs! i changed the variable names
+        self.tweeter_n = 48
+        self.woofer_n = 9
+        self.tweeter_n_across_primary = 43.2
+        self.woofer_n_across_primary = 43.2/5.5
+        self.tweeter_spacing = self.telescope_diameter/self.tweeter_n_across_primary
+        self.woofer_spacing = self.telescope_diameter/self.woofer_n_across_primary
+        # below ones are not in gpi_globals
+        self.pupil_center_subapertures = 23
+        self.pupil_center_tweeter = 23.5
+        self.pupil_center_woofer = 4
+
+        self.n_subset_actuators = 64
+        self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary*self.telescope_diameter
