@@ -36,8 +36,7 @@ def make_grids(p):
     pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=p.pupil_grid_diameter)
     pwfs_grid = make_pupil_grid(p.wfs_pixel_len/p.binning, diameter=2*p.pupil_grid_diameter)
 
-    spatial_resolution = p.wfs_wavelength / p.telescope_diameter
-    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=spatial_resolution)
+    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.lambd)
     prop = FraunhoferPropagator(pupil_grid, focal_grid)
 
     return pupil_grid, pwfs_grid, focal_grid, prop
@@ -100,19 +99,20 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
     return pwfs_aperture
 
-def make_gpi2_coronagraphs(p, pupil_grid, focal_grid, focal_length=1):
+def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
+    assumed_diameter = 8 # assume diameter of the image in the files
     apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owainf_dual_without_grid_and_fiducials.fits'
     apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
-    apodizer = rescale_array(apodizer_large, 8, pupil_grid)
+    apodizer = rescale_array(apodizer_large, assumed_diameter, pupil_grid)
     
     apodizer_optics = Apodizer(apodizer)
     
     lyot_stop_filename = './gpi2_coronagraphs/lyot_stops/GPI2_dual.fits'
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
-    lyot_stop = rescale_array(lyot_stop_large, 8, pupil_grid)
+    lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
     fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
     
-    lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_length=focal_length, focal_plane_mask_grid=focal_grid)
+    lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
 
     return apodizer_optics, lyot_coronagraph
