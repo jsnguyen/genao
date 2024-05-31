@@ -40,6 +40,7 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
         raw_dm_surf *= telescope_aperture.shaped
         raw_wfs_image = np.load(data_save_folder / f'wfs_image_{i:04}.npy')
         raw_psf = np.load(data_save_folder / f'psf_{i:04}.npy')
+        raw_coro_psf = np.load(data_save_folder / f'coro_psf_{i:04}.npy')
 
         times.append(iter_time)
         s = calc_strehl_ratio(raw_psf, raw_reference_psf)
@@ -47,10 +48,10 @@ def make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_na
 
         if i % 10 == 0:
             args.append((frame_num,
-                         raw_atmo_phase,
                          raw_dm_surf,
                          raw_wfs_image,
                          raw_psf,
+                         raw_coro_psf,
                          np.array(times),
                          np.array(strehls),
                          p.total_time,
@@ -78,6 +79,7 @@ def closed_loop(p, data_save_folder):
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     deformable_mirror, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
+    apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
 
     reference_psf = prop.forward(sci_wf).power / sci_wf.total_power
     np.save(data_save_folder / f'reference_psf.npy', reference_psf.shaped)
@@ -121,12 +123,17 @@ def closed_loop(p, data_save_folder):
         deformable_mirror.actuators = (1-p.leakage) * deformable_mirror.actuators - p.gain * reconstruction_matrix.dot(slopes)
 
         atmo_phase = atmos.phase_for(p.wfs_wavelength) * p.wfs_wavelength / (2*np.pi)
-        psf = prop.forward(deformable_mirror.forward(atmo_sci_wf)).power / sci_wf.total_power
+
+        wf_after_dm = deformable_mirror.forward(atmo_sci_wf)
+        psf = prop.forward(wf_after_dm).power / sci_wf.total_power
+        wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
+        coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
 
         np.save(data_save_folder / f'atmo_phase_{i:04}.npy', atmo_phase.shaped)
         np.save(data_save_folder / f'dm_surf_{i:04}.npy', deformable_mirror.surface.shaped)
         np.save(data_save_folder / f'wfs_image_{i:04}.npy', wfs_image.shaped)
         np.save(data_save_folder / f'psf_{i:04}.npy', psf.shaped)
+        np.save(data_save_folder / f'coro_psf_{i:04}.npy', coro_psf.shaped)
 
         iter_time += p.dt
         atmos.evolve_until(iter_time)

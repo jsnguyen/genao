@@ -44,6 +44,7 @@ class Params():
         self.emgain                       = params['pwfs']['emgain']
         self.modal_basis                  = params['dm']['modal_basis']
         self.num_modes                    = params['dm']['num_modes']
+        self.fpm_nlambd_radius            = params['coronagraph']['fpm_nlambd_radius']
         self.scintillation                = params['atmosphere']['scintillation']
         self.data_save_folder             = Path(params['output']['data_save_folder'])
         self.frame_save_folder            = Path(params['output']['frame_save_folder'])
@@ -92,3 +93,5 @@ class Params():
 
         self.n_subset_actuators = 64
         self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary*self.telescope_diameter
+
+        self.lambd = self.sci_wavelength/self.telescope_diameter

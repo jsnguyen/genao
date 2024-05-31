@@ -2,8 +2,10 @@ from multiprocessing import Pool
 
 import numpy as np
 from scipy import constants 
+from astropy.io import fits
 
 from hcipy import *
+from helper_funcs import *
 
 def make_gemini_aperture():
     primary_diameter = 7.701  # meter
@@ -97,3 +99,20 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
     pwfs_aperture = pwfs_aperture.astype(np.float64)
 
     return pwfs_aperture
+
+def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
+    apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owainf_dual_without_grid_and_fiducials.fits'
+    apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
+    apodizer = rescale_array(apodizer_large, 8, pupil_grid)
+    
+    apodizer_optics = Apodizer(apodizer)
+    
+    lyot_stop_filename = './gpi2_coronagraphs/lyot_stops/GPI2_dual.fits'
+    lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
+    lyot_stop = rescale_array(lyot_stop_large, 8, pupil_grid)
+
+    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
+    
+    lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
+
+    return apodizer_optics, lyot_coronagraph

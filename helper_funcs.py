@@ -125,19 +125,20 @@ def estimate_pwfs_slopes(img, aperture_mask):
     return np.array([I_x, I_y])
 
 def fast_plot_sim(args):
-    i, atmos_phase, dm_surf, wfs_img, psf, times, strehls, max_time, save_folder, save_name = args
+    i, dm_surf, wfs_img, psf, coro_psf, times, strehls, max_time, save_folder, save_name = args
 
     size = (300,300)
 
-    img_atmo = array_to_pil_image(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
+    #img_atmo = array_to_pil_image(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
     img_dm   = array_to_pil_image(dm_surf, size=size, vmin=-1e-4, vmax=1e-4)
     img_wfs  = array_to_pil_image(wfs_img/np.mean(wfs_img), size=size, vmin=0, vmax=3)
-    img_psf  = array_to_pil_image(psf, log=True, size=size, vmin=1e-9, vmax=1e-3)
+    img_psf  = array_to_pil_image(psf, log=True, size=size, vmin=1e-9, vmax=1e-4)
+    img_coro_psf  = array_to_pil_image(coro_psf, log=True, size=size, vmin=1e-9, vmax=1e-4)
  
     img_strehl = pil_plot(times, strehls, size=(600,600), x_vmin=0, x_vmax=max_time, y_vmin=0, y_vmax=1)
 
-    a = np.hstack([img_atmo, img_dm])
-    b = np.hstack([img_wfs, img_psf])
+    a = np.hstack([img_dm, img_wfs])
+    b = np.hstack([img_psf, img_coro_psf])
     c = np.vstack([a, b])
     imgs = np.hstack([c, img_strehl])
 
@@ -194,3 +195,9 @@ def plot_sim(args):
 
 def calc_strehl_ratio(psf, ref_psf):
     return psf.ravel()[np.argmax(ref_psf.ravel())] / np.max(ref_psf)
+
+def rescale_array(arr, arr_diameter, grid, fill_value=0):
+    original_grid = make_pupil_grid(arr.shape[0], diameter = arr_diameter)
+    original_grid_field = Field(arr.ravel(), original_grid)
+    interp = make_linear_interpolator(original_grid_field, original_grid, fill_value=fill_value)
+    return interp(grid)
