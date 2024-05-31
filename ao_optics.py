@@ -100,7 +100,7 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
     return pwfs_aperture
 
-def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
+def make_gpi2_coronagraphs(p, pupil_grid, focal_grid, focal_length=1):
     apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owainf_dual_without_grid_and_fiducials.fits'
     apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
     apodizer = rescale_array(apodizer_large, 8, pupil_grid)
@@ -113,6 +113,6 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
 
     fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
     
-    lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
+    lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_length=focal_length, focal_plane_mask_grid=focal_grid)
 
     return apodizer_optics, lyot_coronagraph
