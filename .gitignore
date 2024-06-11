@@ -11,3 +11,5 @@ venv/
 __pycache__
 gpi2_coronagraphs
 *.fits
+*.ttf
+*.svg
