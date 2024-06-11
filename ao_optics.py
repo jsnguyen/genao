@@ -101,13 +101,13 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
 def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     assumed_diameter = 8 # assume diameter of the image in the files
-    apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owainf_dual_without_grid_and_fiducials.fits'
+    apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owa12_symmetrized_dual_without_grid_and_fiducials.fits'
     apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
     apodizer = rescale_array(apodizer_large, assumed_diameter, pupil_grid)
     
     apodizer_optics = Apodizer(apodizer)
     
-    lyot_stop_filename = './gpi2_coronagraphs/lyot_stops/GPI2_dual.fits'
+    lyot_stop_filename = './gpi2_coronagraphs/lyot_stops/GPI2_symmetrized_dual.fits'
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
     lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
@@ -116,3 +116,25 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
 
     return apodizer_optics, lyot_coronagraph
+
+def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
+    old_coronagraph_filename = '../GPI-FFT-GRAY-5.2.fits'
+    old_coronagraph_data = fits.getdata(old_coronagraph_filename).astype(np.float64)
+    
+    old_pupil = old_coronagraph_data[0]
+    old_apodizer = old_coronagraph_data[1]
+    old_focal_plane_mask = old_coronagraph_data[2]
+    old_lyot_stop = old_coronagraph_data[3]
+    
+    rescaled_old_pupil = rescale_array(old_pupil, 8, pupil_grid)
+    rescaled_old_apodizer = rescale_array(old_apodizer, 8, pupil_grid)
+    rescaled_old_focal_plane_mask = rescale_array(old_focal_plane_mask, 8, focal_grid, fill_value=1)
+    rescaled_old_lyot_stop = rescale_array(old_lyot_stop, 8, pupil_grid)
+    
+    old_apodizer_optics = Apodizer(rescaled_old_apodizer)
+    
+    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
+    
+    old_lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop=rescaled_old_lyot_stop, focal_plane_mask_grid=focal_grid)
+
+    return old_apodizer_optics, old_lyot_coronagraph
