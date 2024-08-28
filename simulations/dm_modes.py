@@ -1,7 +1,6 @@
-from probe_modal_response import probe_modal_response
-from ao_simulation import *
 
-from params import Params
+from gpi2_ao_sims.rtc import *
+from gpi2_ao_sims.params import Params
 
 def main():
     p = Params('standard_params.toml')

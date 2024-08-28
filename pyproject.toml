@@ -1,0 +1,26 @@
+[project]
+name = "gpi2_ao_sims"
+version = "0.0.1"
+authors = [
+  { name="Jayke Nguyen", email="jsn.phpro1701@gmail.com" },
+]
+description = "GPI 2.0 AO simulations."
+readme = "README.md"
+requires-python = ">=3.11"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+  "numpy",
+  "scipy",
+  "matplotlib",
+  "astropy",
+  "hcipy",
+  "tqdm"
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"

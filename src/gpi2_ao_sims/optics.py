@@ -1,3 +1,5 @@
+import importlib.resources
+
 from multiprocessing import Pool
 
 import numpy as np
@@ -5,7 +7,7 @@ from scipy import constants
 from astropy.io import fits
 
 from hcipy import *
-from helper_funcs import *
+from gpi2_ao_sims.helper_funcs import *
 
 def make_gemini_aperture():
     primary_diameter = 7.701  # meter
@@ -101,13 +103,13 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
 def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     assumed_diameter = 8 # assume diameter of the image in the files
-    apodizer_filename = './gpi2_coronagraphs/apodizers/GPI2_H_K1_owa12_symmetrized_dual_without_grid_and_fiducials.fits'
+    apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(f'GPI2_H_K1_owa12_symmetrized_dual_without_grid_and_fiducials.fits')
     apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
     apodizer = rescale_array(apodizer_large, assumed_diameter, pupil_grid)
     
     apodizer_optics = Apodizer(apodizer)
     
-    lyot_stop_filename = './gpi2_coronagraphs/lyot_stops/GPI2_symmetrized_dual.fits'
+    lyot_stop_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.lyot_stops').joinpath(f'GPI2_symmetrized_dual.fits')
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
     lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
@@ -118,7 +120,7 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     return apodizer_optics, lyot_coronagraph
 
 def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
-    old_coronagraph_filename = '../GPI-FFT-GRAY-5.2.fits'
+    old_coronagraph_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.old').joinpath(f'GPI-FFT-GRAY-5.2.fits')
     old_coronagraph_data = fits.getdata(old_coronagraph_filename).astype(np.float64)
     
     old_pupil = old_coronagraph_data[0]

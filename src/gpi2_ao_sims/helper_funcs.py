@@ -3,9 +3,9 @@ from PIL import Image
 
 import numpy as np
 import matplotlib.pyplot as plt
-from tqdm import tqdm
-import fast_plot as fp
 from hcipy import *
+
+import fast_plot as fp
 
 def map_value_to_color(value, colormap='viridis'):
 
