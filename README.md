@@ -1,4 +1,14 @@
 # GPI2 AO Sims
 
 Make a new virtual environment and run:
-```pip install numpy matplotlib astropy asdf==2.15.1 hcipy tqdm```
+``` bash
+pip install hcipy
+```
+
+Make sure that `blas` and `lapack` are installed, otherwise it will be very slow...
+
+``` bash
+brew install openblas lapack
+pip reinstall scipy
+pip reinstall hcipy
+```

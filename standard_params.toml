@@ -12,6 +12,7 @@ supersample = 4 # supersample factor for the telescope aperture, this doesn't ne
 
 [loop]
 freq = 2000 # Hz
+delay = 0.1
 total_time = 0.5 # sec
 leakage = 0.0 # fraction less than 1
 gain = 0.8 # fraction less than 1

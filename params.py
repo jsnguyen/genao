@@ -28,6 +28,7 @@ class Params():
         self.focal_n_lambd                = params['telescope']['focal_n_lambd']
         self.supersample                  = params['telescope']['supersample']
         self.freq                         = params['loop']['freq']
+        self.delay                        = params['loop']['delay']
         self.total_time                   = params['loop']['total_time']
         self.leakage                      = params['loop']['leakage']
         self.gain                         = params['loop']['gain']
@@ -50,10 +51,10 @@ class Params():
         self.frame_save_folder            = Path(params['output']['frame_save_folder'])
         self.frame_save_name              = params['output']['frame_save_name']
 
-        # derived quantities
-        self.dt = 1/self.freq
-        self.n_iter = int(self.total_time/self.dt)
-        self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
+        self.dt = None
+        self.n_iter = None
+        self.probe_amp = None
+        self.derive_quantities()
 
         # constants
         self.telescope_diameter = 7.701
@@ -95,3 +96,10 @@ class Params():
         self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary*self.telescope_diameter
 
         self.lambd = self.sci_wavelength/self.telescope_diameter
+
+    # can change this to setter/getters at some point...
+    def derive_quantities(self):
+        # derived quantities
+        self.dt = 1/self.freq
+        self.n_iter = int(self.total_time/self.dt)
+        self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
