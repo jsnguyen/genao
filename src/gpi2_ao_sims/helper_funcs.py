@@ -1,5 +1,7 @@
 from multiprocessing import Pool
 from PIL import Image
+from PIL import ImageDraw
+from PIL import ImageFont
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -54,12 +56,16 @@ def fast_plot_sim(args):
 
     size=(300, 300)
     #img_atmo = fp.imshow(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
-    img_dm   = fp.imshow(dm_surf, vmin=-1e-4, vmax=1e-4, size=size)
-    img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=3, size=size)
+    img_dm   = fp.imshow(dm_surf, vmin=-5e-6, vmax=5e-6, size=size)
+    img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=4, size=size)
     img_psf  = fp.imshow(psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
     img_coro_psf  = fp.imshow(coro_psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
  
     img_strehl = fp.plot(times, strehls, size=(600,600), x_min=0, x_max=max_time, y_min=0, y_max=1)
+
+    draw = ImageDraw.Draw(img_strehl)
+    font = font = ImageFont.load_default(size=30)
+    draw.text((10, 0),f"{strehls[-1]:.3f}",(255), font=font)
 
     a = np.hstack([img_dm, img_wfs])
     b = np.hstack([img_psf, img_coro_psf])
@@ -98,7 +104,7 @@ def plot_sim(args):
     fig.colorbar(im, ax=axs[0])
     axs[0].set_title('Atmosphere')
 
-    im = imshow_field(dm_surf, ax=axs[1], vmin=-1e-6, vmax=1e-6)
+    im = imshow_field(dm_surf, ax=axs[1], vmin=-10e-6, vmax=10e-6)
     fig.colorbar(im, ax=axs[1])
     axs[1].set_title('Deformable Mirror')
 
@@ -117,10 +123,26 @@ def plot_sim(args):
     plt.close()
 
 def calc_strehl_ratio(psf, ref_psf):
-    return psf.ravel()[np.argmax(ref_psf.ravel())] / np.max(ref_psf)
+    return psf[np.argmax(ref_psf)] / np.max(ref_psf)
 
 def rescale_array(arr, arr_diameter, grid, fill_value=0):
     original_grid = make_pupil_grid(arr.shape[0], diameter = arr_diameter)
     original_grid_field = Field(arr.ravel(), original_grid)
     interp = make_linear_interpolator(original_grid_field, original_grid, fill_value=fill_value)
     return interp(grid)
+
+def square_binning(arr, bin_size):
+    # Check if dimensions are divisible by bin_size
+    if arr.shape[0] % bin_size != 0 or arr.shape[1] % bin_size != 0:
+        raise ValueError("Array dimensions must be divisible by bin size.")
+    
+    # Reshape and average within each bin
+    shape = (arr.shape[0] // bin_size, bin_size, arr.shape[1] // bin_size, bin_size)
+    binned_array = arr.reshape(shape).mean(axis=(1, 3))
+    
+    return binned_array
+
+def bin_field(field, grid, bin_size):
+    binned_vals = square_binning(field.shaped, bin_size)
+    binned_field = Field(binned_vals.ravel(), grid)
+    return binned_field

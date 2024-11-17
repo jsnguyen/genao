@@ -1,41 +1,49 @@
 [telescope]
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
 sci_wavelength = 1.631e-6 # 1.631 micrometers
-wfs_bandpass = 1 # might need this later
+wfs_bandpass = 300e-9 # 300 nanometers
 sci_bandpass = 1 # might need this later
-pupil_resolution = 128 # pixels
+pupil_resolution = 240 # pixels
 focal_resolution = 8 # the focal plane resolution
 focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # of lambda/D 
-supersample = 4 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
+supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
+use_print_through = true
+throughput = 0.3 # estimate...
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
 [loop]
 freq = 2000 # Hz
-delay = 0.1
-total_time = 0.5 # sec
+start_delay = 0.0 # sec
+total_time = 0.05 # sec
 leakage = 0.0 # fraction less than 1
-gain = 0.8 # fraction less than 1
+gain = 0.9 # fraction less than 1
+#latency = 1e-3 # 2 times the loop freq
+latency = 0.0 # sec
 
 [probe]
-probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
+probe_amp_factor = 1.0 # percentage of wfs_wavelength to use as probes for DM
 
 [reconstruction]
-rcond = 1e-3 # condition for solving reconstruction matrix, percentage
+rcond = 0.1 # condition for solving reconstruction matrix, percentage
+reconstruction_method = 'full_frame'
 
 [pwfs]
 wfs_pixel_len = 240 # size of detector, pixels
-distance_between_pwfs_pupils = 72 # pixels
+distance_between_pwfs_pupils = 120 # pixels
 diameter_of_pwfs_pupils = 60 # pixels
-num_steps_modulation = 8 # number of steps in modulation circle
-oversize_factor = 1.2 # percentage oversize of the pupil on the pyramid
+num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
+pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
 mod_lambd = 3 # factor of lambda/D for the modulation radius
 i_mag = 5 # I-band magnitude
-binning = 1
-emgain = 1000
+
+[camera]
+camera_binning = 1
+emgain = 1
+add_noise = true
 
 [dm]
-modal_basis = 'zernike' # can be zernike or disc harmonics
+modal_basis = 'mixed' # can be zernike or disc harmonics
 num_modes = 1603
 
 [coronagraph]

@@ -1,13 +1,17 @@
 import importlib.resources
+from pathlib import Path
 
 from multiprocessing import Pool
 
 import numpy as np
 from scipy import constants 
+from scipy import ndimage
+from scipy.interpolate import RegularGridInterpolator
 from astropy.io import fits
 
 from hcipy import *
 from gpi2_ao_sims.helper_funcs import *
+from gpi2_ao_sims.kl_modes import *
 
 def make_gemini_aperture():
     primary_diameter = 7.701  # meter
@@ -35,10 +39,12 @@ def make_gemini_aperture():
 
 def make_grids(p):
     # probably revisit these numbers at some point?
-    pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=p.pupil_grid_diameter)
-    pwfs_grid = make_pupil_grid(p.wfs_pixel_len/p.binning, diameter=2*p.pupil_grid_diameter)
+    #pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=p.pupil_grid_diameter)
+    pupil_grid = make_pupil_grid(p.pupil_grid_len, diameter=p.telescope_diameter*p.oversize_factor)
+    pwfs_grid = make_pupil_grid(p.wfs_pixel_len, diameter=p.pwfs_grid_diameter)
 
-    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.lambd)
+    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.sci_lambd*p.focal_length)
+    #focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, f_number=p.f_number, reference_wavelength=p.sci_wavelength)
     prop = FraunhoferPropagator(pupil_grid, focal_grid)
 
     return pupil_grid, pwfs_grid, focal_grid, prop
@@ -53,45 +59,128 @@ def make_wavefronts(p, pupil_grid):
     light_collecting_area = np.pi*(np.square(p.telescope_diameter/2) - np.square(p.secondary_diameter/2)) # For Gemini North, ignore the spider vanes b/c they're pretty thin
 
     # emgain part here is kinda hacky
-    wfs_zero_mag_power = p.emgain * p.emgain_slope * p.zero_mag_flux_density_gemini_i * (p.wfs_wavelength*1e6) * light_collecting_area
+    #wfs_zero_mag_power = p.emgain * p.emgain_slope * p.zero_mag_flux_density_gemini_i * (p.wfs_wavelength*1e6) * light_collecting_area
+    wfs_zero_mag_power = p.zero_mag_flux_density_gemini_i * (p.wfs_bandpass*1e6) * light_collecting_area
     wfs_zero_mag_photon_rate = wfs_zero_mag_power / (constants.h*constants.c/p.wfs_wavelength) # units of photons/s
     
-    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, -p.i_mag / 2.5)
+    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5))
 
     #wfs_wf.total_power = 1
     sci_wf.total_power = 1
 
     return telescope_aperture, wfs_wf, sci_wf
 
-def make_gpi2_optics(p, pupil_grid, pwfs_grid):
+def make_gpi2_optics(p, pupil_grid, pwfs_grid, save_modes_fits=False):
 
-    if p.modal_basis == 'zernike':
-        dm_modes = make_zernike_basis(p.num_modes, p.telescope_diameter, pupil_grid)
-        dm_modes = ModeBasis([mode / np.ptp(mode) for mode in dm_modes], pupil_grid)
-
-    elif p.modal_basis == 'disk':
-        dm_modes = make_disk_harmonic_basis(pupil_grid, p.num_modes, p.telescope_diameter, 'neumann')
-        dm_modes = ModeBasis([mode / np.ptp(mode) for mode in dm_modes], pupil_grid)
+    modal_basis_filename = p.data_path_prefix / Path(f'{p.pupil_grid_len}_{p.modal_basis}_{p.num_modes:d}_dm_modes.npy')
+    if modal_basis_filename.exists():
+        dm_modes = np.load(modal_basis_filename)
+        dm_modes = [Field(mode, pupil_grid) for mode in dm_modes]
 
     else:
-        ValueError('Only \"zernike\" and \"disk\" allowed')
+        if p.modal_basis == 'zernike':
+            dm_modes = make_zernike_basis(p.num_modes, p.telescope_diameter, pupil_grid)
 
+        elif p.modal_basis == 'disk':
+            dm_modes = make_disk_harmonic_basis(pupil_grid, p.num_modes, p.telescope_diameter, 'neumann')
+        
+        elif p.modal_basis == 'kl':
+            dm_modes = make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes, p.telescope_diameter, p.secondary_diameter)
+
+        elif p.modal_basis == 'zonal':
+            print('Making zonal basis...')
+            if p.num_modes != p.tweeter_n*p.tweeter_n:
+                raise ValueError('Number of modes is incorrect! Should be tweeter_n*tweeter_n')
+            dm_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+            #actuator_grid = make_uniform_grid((p.tweeter_n, p.tweeter_n), (p.telescope_diameter, p.telescope_diameter))
+            #dm_modes = make_gaussian_pokes(pupil_grid, actuator_grid, p.tweeter_actuator_spacing)
+
+        elif p.modal_basis == 'mixed':
+            dm_modes = []
+            dm_modes += make_zernike_basis(3, p.telescope_diameter, pupil_grid)
+            dm_modes += make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes-3, p.telescope_diameter, p.secondary_diameter, first_noll=4)
+
+        else:
+            ValueError('Only \"zernike\" and \"disk\" allowed')
+
+        dm_modes = [mode / np.ptp(mode) for mode in dm_modes]
+        np.save(modal_basis_filename, dm_modes)
+        
+    if save_modes_fits:
+        shaped_modes = np.array([mode.shaped for mode in dm_modes])
+        fits.writeto(p.data_path_prefix / Path(f'{p.pupil_grid_len}_{p.modal_basis}_{p.num_modes:d}_dm_modes.fits'), shaped_modes, overwrite=True)
+
+    dm_modes = ModeBasis(dm_modes, pupil_grid)
+
+    '''
+    # need to update this, currently "perfect"
     deformable_mirror = DeformableMirror(dm_modes)
+    '''
 
-    pyramid_optics = PyramidWavefrontSensorOptics(pupil_grid, pwfs_grid, separation=p.pupil_grid_diameter, pupil_diameter=p.telescope_diameter, wavelength_0=p.wfs_wavelength, q=3)
+    woofer_modes = make_gaussian_influence_functions(pupil_grid, p.woofer_n_across_primary, p.woofer_actuator_spacing, p.woofer_crosstalk)
+    tweeter_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n_across_primary, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+
+    woofer = DeformableMirror(woofer_modes)
+    #tweeter = DeformableMirror(tweeter_modes)
+    tweeter = DeformableMirror(dm_modes)
+
+    # the q value here needs to be at least 4 in testing
+    # any lower, you get weird artifacts in the pwfs image
+    pyramid_optics = PyramidWavefrontSensorOptics(pupil_grid, pwfs_grid, separation=p.pwfs_grid_diameter/2, pupil_diameter=p.telescope_diameter, wavelength_0=p.wfs_wavelength, q=4)
+
+    # fast modulation method here introduces some artifacts in the final image that dont average out when binning... don't use for now!
     pyramid = ModulatedPyramidWavefrontSensorOptics(pyramid_optics, p.mod_lambd*p.wfs_wavelength/p.telescope_diameter, num_steps=p.num_steps_modulation)
 
-    # camera = NoiselessDetector(pwfs_grid)
-    camera = NoisyDetector(pwfs_grid, dark_current_rate=p.emccd_dark_current, read_noise=p.emccd_read_noise) # from Clarissa's paper
+    #camera = NoisyDetector(pwfs_grid, dark_current_rate=p.emccd_dark_current, read_noise=p.emccd_read_noise)
+    if p.add_noise:
+        camera = NoisyDetector(pwfs_grid, dark_current_rate=p.emccd_dark_current, include_photon_noise=False) # emccd noise is added later in the loop, dark current is added here though
+    else:
+        camera = NoiselessDetector(pwfs_grid)
 
-    return deformable_mirror, pyramid, camera
+    return woofer, tweeter, pyramid, camera
+
+def make_gpi2_print_through(pupil_grid):
+    m2_print_through_filename = importlib.resources.files('gpi2_ao_sims.gemini_north_data').joinpath(f'M2_print-through_phase.fits') # from gemini
+    m2 = fits.getdata(m2_print_through_filename)
+
+    m2_pupil = m2[0]
+    m2_print_through_phase = m2[1]
+
+    # i got the shift and zoom values by trial and error
+    # i overlayed the m2 pupil and m1 pupil until they lined up
+    # then performing the same transformation on the print-through data
+    def rescale_shift_m2(arr):
+        x_shift = -12
+        y_shift = -12
+        shift = ndimage.shift(arr, (x_shift, y_shift))
+        initial_shape = shift.shape
+        
+        zoom_factor = 0.92
+        zoomed = ndimage.zoom(shift,zoom_factor)
+        zoom_shape = zoomed.shape
+        
+        final = np.pad(zoomed, (np.max(initial_shape)-np.max(zoom_shape))//2)
+        return final
+
+    m2_pupil = rescale_shift_m2(m2_pupil)
+    m2_print_through_phase = rescale_shift_m2(m2_print_through_phase)
+
+    x = np.linspace(pupil_grid.x[0], pupil_grid.x[-1], m2_pupil.shape[1])
+    y = np.linspace(pupil_grid.y[0], pupil_grid.y[-1], m2_pupil.shape[0])
+
+    m2_print_through_interp_func = RegularGridInterpolator((x,y), m2_print_through_phase)
+    interpolated = m2_print_through_interp_func((pupil_grid.x,pupil_grid.y))
+    m2_field = Field(interpolated, pupil_grid)
+    m2_print_through = PhaseApodizer(m2_field)
+
+    return m2_print_through
 
 def make_pyramid_pupil_mask(p, pwfs_grid):
 
-    gen_1 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(p.pupil_grid_diameter/2,p.pupil_grid_diameter/2))
-    gen_2 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(-p.pupil_grid_diameter/2,p.pupil_grid_diameter/2))
-    gen_3 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(p.pupil_grid_diameter/2,-p.pupil_grid_diameter/2))
-    gen_4 = make_shifted_aperture(make_circular_aperture(p.oversize_factor*p.diameter_of_pwfs_pupils/8), shift=(-p.pupil_grid_diameter/2,-p.pupil_grid_diameter/2))
+    gen_1 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(p.pwfs_grid_diameter/4,p.pwfs_grid_diameter/4))
+    gen_2 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(-p.pwfs_grid_diameter/4,p.pwfs_grid_diameter/4))
+    gen_3 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(p.pwfs_grid_diameter/4,-p.pwfs_grid_diameter/4))
+    gen_4 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(-p.pwfs_grid_diameter/4,-p.pwfs_grid_diameter/4))
 
     pwfs_aperture = gen_1(pwfs_grid)
     pwfs_aperture = np.logical_or(pwfs_aperture, gen_2(pwfs_grid))
@@ -113,7 +202,7 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
     lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
-    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
+    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.sci_lambd)(focal_grid)
     
     lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
 
@@ -135,7 +224,7 @@ def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     
     old_apodizer_optics = Apodizer(rescaled_old_apodizer)
     
-    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.lambd)(focal_grid)
+    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.sci_lambd)(focal_grid)
     
     old_lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop=rescaled_old_lyot_stop, focal_plane_mask_grid=focal_grid)
 
