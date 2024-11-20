@@ -8,7 +8,7 @@ def main():
     p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
     p.use_print_through = False
 
-    for rcond in np.geomspace(1e-6, 1e-1, 6):
+    for rcond in [1e-3, 5e-3, 1e-2, 5e-2, 1e-1, 5e-1]:
         p.rcond = rcond
         p.data_save_folder  = f'rcond_{p.rcond:.0e}'
         p.frame_save_folder = f'rcond_{p.rcond:.0e}'

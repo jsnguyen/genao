@@ -197,3 +197,57 @@ def save_arr(filename, arr):
 def save_fits(filename, arr):
     print(f'Saving -> {filename}')
     fits.writeto(filename.with_suffix('.fits'), arr, overwrite=True)
+
+def radial_statistics(data, annulus_width=1, mode='mean'):
+    """
+    Compute the radial average or radial standard deviation of a 2D numpy array (image)
+    about its center, with control over the annulus width. The computation is done using masks
+    for the annuli.
+
+    Parameters:
+    -----------
+    data : numpy.ndarray
+        2D array for which the radial statistics are computed.
+    annulus_width : int, optional
+        The width of the annuli in pixels. Default is 1.
+    mode : str, optional
+        The mode of computation. Options are:
+        - 'mean': Compute the radial mean.
+        - 'std': Compute the radial standard deviation. Default is 'mean'.
+
+    Returns:
+    --------
+    res : numpy.ndarray
+        The computed radial mean or standard deviation values for each annulus.
+    radii : numpy.ndarray
+        The corresponding radius values for each annulus.
+    """
+    if mode not in ['mean', 'std']:
+        raise ValueError("Invalid mode. Choose 'mean' or 'std'.")
+
+    y, x = np.indices(data.shape)
+    center_x = (x.max() - x.min()) / 2
+    center_y = (y.max() - y.min()) / 2
+
+    # Calculate distances from the center
+    r = np.sqrt((x - center_x)**2 + (y - center_y)**2)
+    r = (r / annulus_width).astype(int)  # Bin distances into annuli with specified width
+
+    # Find the maximum radius value (integer) for the masks
+    max_radius = r.max()
+
+    # Initialize results
+    res = []
+    radii = []
+
+    for radius in range(max_radius + 1):
+        mask = (r == radius)  # Create a mask for the current annulus
+        values = data[mask]  # Extract values within the annulus
+        if values.size > 0:
+            if mode == 'mean':
+                res.append(np.mean(values))
+            elif mode == 'std':
+                res.append(np.std(values))
+            radii.append(radius * annulus_width)
+
+    return np.array(radii), np.array(res)

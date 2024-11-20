@@ -127,7 +127,7 @@ def make_gpi2_optics(p, pupil_grid, pwfs_grid):
         save_arr(p.modal_basis_filename, dm_modes)
         
         shaped_modes = np.array([mode.shaped for mode in dm_modes])
-        save_fits(p.modal_basis_filename.with_suffix('.fits'), shaped_modes, overwrite=True)
+        save_fits(p.modal_basis_filename.with_suffix('.fits'), shaped_modes)
 
     dm_modes = ModeBasis(dm_modes, pupil_grid)
 
