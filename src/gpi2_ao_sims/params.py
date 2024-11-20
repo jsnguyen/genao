@@ -1,8 +1,12 @@
 import tomllib
+import json
 from pathlib import Path
+from decimal import Decimal
+
+from gpi2_ao_sims.helper_funcs import *
 
 # if any of these things change you have to redo the modal response
-#self.pupil_resolution             = params['telescope']['pupil_resolution']
+#self.aperture_len             = params['telescope']['aperture_len']
 #probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
 #self.wfs_len                      = params['pwfs']['wfs_len']
 #self.rcond = 1e-3 # condition for solving reconstruction matrix, percentage
@@ -16,14 +20,27 @@ from pathlib import Path
 class Params():
     def __init__(self, params_filename):
 
+        print(f'Loading params from {params_filename}')
+        params_filename = Path(params_filename)
+        self.params_filename = params_filename
+
         with open(params_filename, 'rb') as f:
             params = tomllib.load(f)
+
+        self.data_path_prefix  = Path('data')
+        self.frame_path_prefix = Path('frames')
+        self.video_save_folder = Path('videos')
+        
+        self.data_path_prefix.mkdir(exist_ok=True, parents=True)
+        self.frame_path_prefix.mkdir(exist_ok=True, parents=True)
+        self.video_save_folder.mkdir(exist_ok=True, parents=True)
 
         self.wfs_wavelength               = params['telescope']['wfs_wavelength']
         self.sci_wavelength               = params['telescope']['sci_wavelength']
         self.wfs_bandpass                 = params['telescope']['wfs_bandpass']
         self.sci_bandpass                 = params['telescope']['sci_bandpass']
-        self.pupil_resolution             = params['telescope']['pupil_resolution']
+        self.pupil_grid_len               = params['telescope']['pupil_grid_len']
+        self.aperture_len                 = params['telescope']['aperture_len']
         self.focal_resolution             = params['telescope']['focal_resolution']
         self.focal_n_lambd                = params['telescope']['focal_n_lambd']
         self.supersample                  = params['telescope']['supersample']
@@ -50,27 +67,18 @@ class Params():
         self.add_noise                    = params['camera']['add_noise']
         self.modal_basis                  = params['dm']['modal_basis']
         self.num_modes                    = params['dm']['num_modes']
+        self.use_gpi_dead_actuators       = params['dm']['use_gpi_dead_actuators']
         self.fpm_nlambd_radius            = params['coronagraph']['fpm_nlambd_radius']
+        self.atmo_model                   = params['atmosphere']['atmo_model']
         self.scintillation                = params['atmosphere']['scintillation']
-        self.data_save_folder             = Path(params['output']['data_save_folder'])
-        self.frame_save_folder            = Path(params['output']['frame_save_folder'])
+        self._data_save_folder             = self.data_path_prefix / params['output']['data_save_folder']
+        self._frame_save_folder            = self.frame_path_prefix / params['output']['frame_save_folder']
         self.frame_save_name              = params['output']['frame_save_name']
-
-        self.dt = None
-        self.n_iter = None
-        self.probe_amp = None
+        self.video_save_name              = params['output']['video_save_name']
 
         # constants
         self.telescope_diameter = 7.701
         self.secondary_diameter = 1.2968
-
-        self.data_path_prefix  = Path('data')
-        self.frame_path_prefix = Path('frames')
-        self.video_path = Path('videos')
-
-        self.data_path_prefix.mkdir(exist_ok=True, parents=True)
-        self.frame_path_prefix.mkdir(exist_ok=True, parents=True)
-        self.video_path.mkdir(exist_ok=True, parents=True)
 
         # note that the emgain factor here is just what we set on the NUVU camera
         # it does not correspond to the factor we are multiplying by!
@@ -104,14 +112,30 @@ class Params():
         self.f_number = 64
         self.focal_length = 1
 
-        self.pupil_grid_len = 256
+        self.dead_actuators_indices = [188, 611, 1157, 1749]
 
         self.derive_quantities()
+
+    @property
+    def data_save_folder(self):
+        return self._data_save_folder
+
+    @data_save_folder.setter
+    def data_save_folder(self, val):
+        self._data_save_folder = self.data_path_prefix / val
+
+    @property
+    def frame_save_folder(self):
+        return self._frame_save_folder
+
+    @frame_save_folder.setter
+    def frame_save_folder(self, val):
+        self._frame_save_folder = self.frame_path_prefix / val
 
     # can change this to setter/getters at some point...
     def derive_quantities(self):
 
-        self.oversize_factor = self.pupil_grid_len/self.pupil_resolution
+        self.oversize_factor = self.pupil_grid_len/self.aperture_len
 
         self.dt = 1/self.freq
         self.n_iter = int(self.total_time/self.dt)
@@ -127,5 +151,54 @@ class Params():
         self.sci_lambd = self.sci_wavelength/self.telescope_diameter
         self.wfs_lambd = self.wfs_wavelength/self.telescope_diameter
 
-        self.response_matrix_filename = self.data_path_prefix / Path(f'response_{self.reconstruction_method}_{self.modal_basis}_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_binning{self.camera_binning:d}_{self.probe_amp_factor:.2f}pamp.npy')
-        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_{self.reconstruction_method}_{self.modal_basis}_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_binning{self.camera_binning:d}_{self.probe_amp_factor:.2f}pamp.npy')
+        self.modal_basis_filename = self.data_path_prefix / Path(f'{self.pupil_grid_len}gridlen_{self.modal_basis}basis_{self.num_modes:d}modes_{self.use_gpi_dead_actuators}dead_dm_modes.npy')
+        self.response_matrix_filename = self.data_path_prefix / Path(f'response_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp.npy')
+        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.rcond:.1e}rcond.npy')
+        self.response_images_filename = self.data_path_prefix / Path(f'wfs_image_{self.modal_basis}basis_{self.reconstruction_method}method_{self.num_modes:d}modes.fits')
+
+    def make_data_folders(self):
+
+        print(f'Saving data to   -> {self.data_save_folder}/')
+        self.data_save_folder.mkdir(exist_ok=True, parents=True)
+
+        print(f'Saving frames to -> {self.frame_save_folder}/')
+        self.frame_save_folder.mkdir(exist_ok=True, parents=True)
+
+        clear_folder(self.data_save_folder, '*.npy')
+        clear_folder(self.data_save_folder, '*.fits')
+        clear_folder(self.data_save_folder, '*.json')
+        clear_folder(self.frame_save_folder, f'{self.frame_save_name}*.png')
+        clear_folder(self.video_save_folder, f'{self.video_save_name}.mp4')
+
+        print(f'Saving params to -> {self.data_save_folder / self.params_filename.with_suffix('.json')}')
+        save_object_to_json(self, self.data_save_folder / self.params_filename.with_suffix('.json'))
+
+def object_to_dict(obj):
+    """
+    Extract all attributes of an object as a dictionary.
+    Converts floats to strings with high precision to preserve their format.
+    """
+    attributes = {}
+    for attr in dir(obj):
+        if not attr.startswith('__') and not callable(getattr(obj, attr)):
+            value = getattr(obj, attr)
+            # Handle float formatting
+            if isinstance(value, float):
+                value = Decimal(str(value))  # Convert to Decimal for precision
+            attributes[attr] = value
+    return attributes
+
+def save_object_to_json(obj, filename):
+    """
+    Save an object's attributes to a JSON file with precision-preserving float conversion.
+
+    Parameters:
+    -----------
+    obj : object
+        The object whose attributes will be saved.
+    filename : str
+        The name of the output JSON file.
+    """
+    data = object_to_dict(obj)
+    with open(filename, 'w') as f:
+        json.dump(data, f, indent=4, default=str)  # Use `default=str` to handle Decimal serialization

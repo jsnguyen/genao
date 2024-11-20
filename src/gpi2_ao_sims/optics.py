@@ -39,7 +39,7 @@ def make_gemini_aperture():
 
 def make_grids(p):
     # probably revisit these numbers at some point?
-    #pupil_grid = make_pupil_grid(p.pupil_resolution, diameter=p.pupil_grid_diameter)
+    #pupil_grid = make_pupil_grid(p.aperture_len, diameter=p.pupil_grid_diameter)
     pupil_grid = make_pupil_grid(p.pupil_grid_len, diameter=p.telescope_diameter*p.oversize_factor)
     pwfs_grid = make_pupil_grid(p.wfs_pixel_len, diameter=p.pwfs_grid_diameter)
 
@@ -70,14 +70,30 @@ def make_wavefronts(p, pupil_grid):
 
     return telescope_aperture, wfs_wf, sci_wf
 
-def make_gpi2_optics(p, pupil_grid, pwfs_grid, save_modes_fits=False):
+def make_gpi2_optics(p, pupil_grid, pwfs_grid):
 
-    modal_basis_filename = p.data_path_prefix / Path(f'{p.pupil_grid_len}_{p.modal_basis}_{p.num_modes:d}_dm_modes.npy')
-    if modal_basis_filename.exists():
-        dm_modes = np.load(modal_basis_filename)
+    if p.modal_basis_filename.exists():
+        dm_modes = np.load(p.modal_basis_filename)
         dm_modes = [Field(mode, pupil_grid) for mode in dm_modes]
 
     else:
+
+        # only need this if not zonal
+        '''
+        if p.use_gpi_dead_actuators and p.modal_basis != 'zonal':
+            zonal_basis_filename = p.data_path_prefix / Path(f'{p.pupil_grid_len}_zonal_{p.num_modes:d}_{p.use_gpi_dead_actuators}_dead_dm_modes.npy')
+            if zonal_basis_filename.exists():
+                zonal_modes = np.load(zonal_basis_filename)
+                zonal_modes = [Field(mode, pupil_grid) for mode in zonal_modes]
+            else:
+                zonal_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+
+            dead_actuators = [zonal_modes[i] for i in p.dead_actuators_indices]
+            # NOT COMPLETE HERE, NOT SURE HOW TO IMPLEMENT YET
+        '''
+
+        print(f'Making {p.modal_basis} basis...')
+
         if p.modal_basis == 'zernike':
             dm_modes = make_zernike_basis(p.num_modes, p.telescope_diameter, pupil_grid)
 
@@ -87,35 +103,33 @@ def make_gpi2_optics(p, pupil_grid, pwfs_grid, save_modes_fits=False):
         elif p.modal_basis == 'kl':
             dm_modes = make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes, p.telescope_diameter, p.secondary_diameter)
 
-        elif p.modal_basis == 'zonal':
-            print('Making zonal basis...')
-            if p.num_modes != p.tweeter_n*p.tweeter_n:
-                raise ValueError('Number of modes is incorrect! Should be tweeter_n*tweeter_n')
-            dm_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
-            #actuator_grid = make_uniform_grid((p.tweeter_n, p.tweeter_n), (p.telescope_diameter, p.telescope_diameter))
-            #dm_modes = make_gaussian_pokes(pupil_grid, actuator_grid, p.tweeter_actuator_spacing)
-
         elif p.modal_basis == 'mixed':
             dm_modes = []
             dm_modes += make_zernike_basis(3, p.telescope_diameter, pupil_grid)
             dm_modes += make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes-3, p.telescope_diameter, p.secondary_diameter, first_noll=4)
 
+        elif p.modal_basis == 'zonal':
+            if p.num_modes != p.tweeter_n*p.tweeter_n:
+                raise ValueError('Number of modes is incorrect! Should be tweeter_n*tweeter_n')
+            dm_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+
+            # THIS DOESNT WORK YET
+            if p.use_gpi_dead_actuators:
+                for i in p.dead_actuators_indices:
+                    dm_modes.transformation_matrix[...,i] = Field(np.zeros(pupil_grid.size), pupil_grid)
+            #actuator_grid = make_uniform_grid((p.tweeter_n, p.tweeter_n), (p.telescope_diameter, p.telescope_diameter))
+            #dm_modes = make_gaussian_pokes(pupil_grid, actuator_grid, p.tweeter_actuator_spacing)
+
         else:
-            ValueError('Only \"zernike\" and \"disk\" allowed')
+            ValueError('Only zernike, disk, kl, mixed, and zonal modal bases are supported')
 
         dm_modes = [mode / np.ptp(mode) for mode in dm_modes]
-        np.save(modal_basis_filename, dm_modes)
+        save_arr(p.modal_basis_filename, dm_modes)
         
-    if save_modes_fits:
         shaped_modes = np.array([mode.shaped for mode in dm_modes])
-        fits.writeto(p.data_path_prefix / Path(f'{p.pupil_grid_len}_{p.modal_basis}_{p.num_modes:d}_dm_modes.fits'), shaped_modes, overwrite=True)
+        save_fits(p.modal_basis_filename.with_suffix('.fits'), shaped_modes, overwrite=True)
 
     dm_modes = ModeBasis(dm_modes, pupil_grid)
-
-    '''
-    # need to update this, currently "perfect"
-    deformable_mirror = DeformableMirror(dm_modes)
-    '''
 
     woofer_modes = make_gaussian_influence_functions(pupil_grid, p.woofer_n_across_primary, p.woofer_actuator_spacing, p.woofer_crosstalk)
     tweeter_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n_across_primary, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
@@ -139,12 +153,14 @@ def make_gpi2_optics(p, pupil_grid, pwfs_grid, save_modes_fits=False):
 
     return woofer, tweeter, pyramid, camera
 
-def make_gpi2_print_through(pupil_grid):
-    m2_print_through_filename = importlib.resources.files('gpi2_ao_sims.gemini_north_data').joinpath(f'M2_print-through_phase.fits') # from gemini
+def make_gpi2_print_through(pupil_grid, wavelength):
+    m2_print_through_filename = importlib.resources.files('gpi2_ao_sims.gemini_north_data').joinpath('M2_print-through_phase.fits') # from gemini
+    measured_wavelength = 2.2e-6 # measured wavelength for print through is at 2.2 microns
+
     m2 = fits.getdata(m2_print_through_filename)
 
-    m2_pupil = m2[0]
-    m2_print_through_phase = m2[1]
+    #m2_pupil = m2[0]
+    m2_print_through_phase = m2[1]*measured_wavelength/wavelength
 
     # i got the shift and zoom values by trial and error
     # i overlayed the m2 pupil and m1 pupil until they lined up
@@ -155,18 +171,18 @@ def make_gpi2_print_through(pupil_grid):
         shift = ndimage.shift(arr, (x_shift, y_shift))
         initial_shape = shift.shape
         
-        zoom_factor = 0.92
-        zoomed = ndimage.zoom(shift,zoom_factor)
+        zoom_factor = 1.035
+        zoomed = ndimage.zoom(shift, zoom_factor)
         zoom_shape = zoomed.shape
         
-        final = np.pad(zoomed, (np.max(initial_shape)-np.max(zoom_shape))//2)
+        final = new_pad(zoomed, (np.max(initial_shape)-np.max(zoom_shape))//2)
         return final
 
-    m2_pupil = rescale_shift_m2(m2_pupil)
+    #m2_pupil = rescale_shift_m2(m2_pupil)
     m2_print_through_phase = rescale_shift_m2(m2_print_through_phase)
 
-    x = np.linspace(pupil_grid.x[0], pupil_grid.x[-1], m2_pupil.shape[1])
-    y = np.linspace(pupil_grid.y[0], pupil_grid.y[-1], m2_pupil.shape[0])
+    x = np.linspace(pupil_grid.x[0], pupil_grid.x[-1], m2_print_through_phase.shape[1])
+    y = np.linspace(pupil_grid.y[0], pupil_grid.y[-1], m2_print_through_phase.shape[0])
 
     m2_print_through_interp_func = RegularGridInterpolator((x,y), m2_print_through_phase)
     interpolated = m2_print_through_interp_func((pupil_grid.x,pupil_grid.y))
@@ -229,3 +245,30 @@ def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     old_lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop=rescaled_old_lyot_stop, focal_plane_mask_grid=focal_grid)
 
     return old_apodizer_optics, old_lyot_coronagraph
+
+
+def make_atmosphere(p):
+
+    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
+
+    if p.atmo_model== 'standard':
+        layers = make_standard_atmospheric_layers(pupil_grid)
+    elif p.atmo_model=='keck':
+        layers = make_keck_atmospheric_layers(pupil_grid)
+    elif p.atmo_model=='simple':
+        heights = [0,4000,10000]
+        r0 = 0.15
+        wind_speed = [5, 10, 20]
+        wind_direction = [0, np.pi/4, np.pi]
+        integrated_cn_squared = np.array([0.7,0.25,0.05]) * Cn_squared_from_fried_parameter(r0, wavelength=550e-9) 
+        L0 = 30
+
+        wind_vector = [force * np.array([np.cos(angle), np.sin(angle)]) for force, angle in zip(wind_speed, wind_direction)]
+
+        layers = []
+        for h, wv, cn in zip(heights, wind_vector, integrated_cn_squared):
+            layers.append(InfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h))
+
+    atmos = MultiLayerAtmosphere(layers, scintillation=p.scintillation)
+
+    return atmos

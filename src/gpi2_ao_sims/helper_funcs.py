@@ -5,6 +5,7 @@ from PIL import ImageFont
 
 import numpy as np
 import matplotlib.pyplot as plt
+from astropy.io import fits
 from hcipy import *
 
 import fast_plot as fp
@@ -123,7 +124,7 @@ def plot_sim(args):
     plt.close()
 
 def calc_strehl_ratio(psf, ref_psf):
-    return psf[np.argmax(ref_psf)] / np.max(ref_psf)
+    return psf.ravel()[np.argmax(ref_psf)] / np.max(ref_psf)
 
 def rescale_array(arr, arr_diameter, grid, fill_value=0):
     original_grid = make_pupil_grid(arr.shape[0], diameter = arr_diameter)
@@ -146,3 +147,53 @@ def bin_field(field, grid, bin_size):
     binned_vals = square_binning(field.shaped, bin_size)
     binned_field = Field(binned_vals.ravel(), grid)
     return binned_field
+
+def new_pad(array, pad_width, mode='constant', **kwargs):
+    """
+    Extends or trims the edges of a NumPy array based on positive or negative padding values.
+    
+    Parameters:
+    - array (numpy.ndarray): The input array.
+    - pad_width (int, tuple of int, or list of tuples): Specifies the number of values to add (positive) or remove (negative)
+      for each dimension. Can be an int for even padding/trimming or a tuple of (before, after).
+    - mode (str): The padding mode (passed to np.pad when positive). Default is 'constant'.
+    - kwargs: Additional keyword arguments to pass to np.pad when padding.
+    
+    Returns:
+    - numpy.ndarray: The adjusted array.
+    """
+    if isinstance(pad_width, (int, np.integer)):
+        pad_width = [(pad_width, pad_width)] * array.ndim
+    elif isinstance(pad_width, tuple):
+        pad_width = [pad_width] * array.ndim
+    elif isinstance(pad_width, list):
+        pad_width = [(p, p) if isinstance(p, int) else p for p in pad_width]
+    
+    slices = []
+    new_pad_width = []
+    
+    for dim, (before, after) in enumerate(pad_width):
+        # Handle negative padding (trimming)
+        start = -before if before < 0 else 0
+        stop = array.shape[dim] + after if after < 0 else array.shape[dim]
+        slices.append(slice(start, stop))
+        
+        # Handle positive padding (standard padding)
+        new_pad_width.append((max(0, before), max(0, after)))
+    
+    # Trim the array based on slices
+    trimmed_array = array[tuple(slices)]
+    
+    # Apply padding if necessary
+    if any(pad > 0 for pads in new_pad_width for pad in pads):
+        return np.pad(trimmed_array, new_pad_width, mode=mode, **kwargs)
+    
+    return trimmed_array
+
+def save_arr(filename, arr):
+    print(f'Saving -> {filename}')
+    np.save(filename.with_suffix('.npy'), arr)
+
+def save_fits(filename, arr):
+    print(f'Saving -> {filename}')
+    fits.writeto(filename.with_suffix('.fits'), arr, overwrite=True)
