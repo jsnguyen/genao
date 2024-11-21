@@ -19,7 +19,7 @@ def make_gemini_aperture():
     spider_width = 0.01 # meter
     spider_support_vane_width = 0.014 # meter
     spider_offset = np.array([0, 0.2179]) # meter
-    spider_angle = np.deg2rad(43.10)
+    spider_angle = np.deg2rad(44.4)
 
     mirror_edge_1 = (primary_diameter*np.cos(spider_angle), primary_diameter*np.sin(spider_angle))
     mirror_edge_2 = (-primary_diameter*np.cos(spider_angle), primary_diameter*np.sin(spider_angle))
