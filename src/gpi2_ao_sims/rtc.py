@@ -86,14 +86,16 @@ def closed_loop(p):
         if not (iter_time < p.start_delay):
             tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state)
 
-        # update by the latency, and an extra frame
-        iter_time += p.latency + p.dt
+        iter_time += p.latency
         atmos.evolve_until(iter_time)
         atmo_phase = atmos.phase_for(p.sci_wavelength)# * p.wfs_wavelength / (2*np.pi)
 
         np.save(p.data_save_folder / f'atmo_phase_{i:04}.npy', atmo_phase)
         np.save(p.data_save_folder / f'dm_act_{i:04}.npy', tweeter.actuators)
         np.save(p.data_save_folder / f'wfs_image_{i:04}.npy', wfs_image.shaped)
+
+        iter_time += p.dt
+        atmos.evolve_until(iter_time)
 
 def generate_science_data(p):
 

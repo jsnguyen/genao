@@ -251,12 +251,13 @@ def make_atmosphere(p):
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
 
+    # need to rescale r0
     if p.atmo_model== 'standard':
         layers = make_standard_atmospheric_layers(pupil_grid)
     elif p.atmo_model=='keck':
         layers = make_keck_atmospheric_layers(pupil_grid)
     elif p.atmo_model=='simple':
-        heights = [0,4000,10000]
+        heights = [0, 4000, 10000]
         r0 = 0.15
         wind_speed = [5, 10, 20]
         wind_direction = [0, np.pi/4, np.pi]
