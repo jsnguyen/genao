@@ -2,7 +2,7 @@ from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 
 def main():
-    p = Params('print_through_analysis_params.toml')
+    p = Params('print_through_params.toml')
 
     probe_modal_response(p)
 

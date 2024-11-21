@@ -54,8 +54,9 @@ fpm_nlambd_radius = 3.4764
 
 [atmosphere]
 # keck r0 was measured to be around ~0.20m at 500 nm
-atmo_model = 'simple' # standard (hcipy), keck (hcipy), simple (vincent, r0=0.15m)
+atmo_model = 'keck' # standard (hcipy), keck (hcipy), simple (vincent, r0=0.15m)
 scintillation = false
+r0 = 0.20 # meters
 
 [output]
 data_save_folder  = "sim"

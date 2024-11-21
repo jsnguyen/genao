@@ -255,7 +255,7 @@ def make_atmosphere(p):
     if p.atmo_model== 'standard':
         layers = make_standard_atmospheric_layers(pupil_grid)
     elif p.atmo_model=='keck':
-        layers = make_keck_atmospheric_layers(pupil_grid)
+        layers = make_keck_atmospheric_layers_updated(pupil_grid, p.r0)
     elif p.atmo_model=='simple':
         heights = [0, 4000, 10000]
         r0 = 0.15
@@ -273,3 +273,38 @@ def make_atmosphere(p):
     atmos = MultiLayerAtmosphere(layers, scintillation=p.scintillation)
 
     return atmos
+
+def make_keck_atmospheric_layers_updated(input_grid, r0):
+    '''Creates a multi-layer atmosphere for Keck Observatory.
+
+    The atmospheric parameters are based off of [Keck AO note 303]_.
+
+    .. [Keck AO note 303] https://www2.keck.hawaii.edu/optics/kpao/files/KAON/KAON303.pdf
+
+    Parameters
+    ----------
+    input_grid : Grid
+        The input grid of the atmospheric layers.
+
+    Returns
+    -------
+    list
+        A list of turbulence layers.
+    '''
+    heights = np.array([0, 2100, 4100, 6500, 9000, 12000, 14800])
+    speeds = np.array([6.7, 13.9, 20.8, 29.0, 29.0, 29.0, 29.0])
+    outer_scales = np.array([20, 20, 20, 20, 20, 20, 20])
+
+    velocities = []
+    for el in speeds:
+        angle = np.random.uniform(0, 2 * np.pi)
+        velocities.append(el * np.array([np.cos(angle), np.sin(angle)]))
+
+    integrated_cn_squared = Cn_squared_from_fried_parameter(r0, wavelength=500e-9)
+    Cn_squared = np.array([0.369, 0.219, 0.127, 0.101, 0.046, 0.111, 0.027]) * integrated_cn_squared
+
+    layers = []
+    for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
+        layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, 2))
+
+    return layers

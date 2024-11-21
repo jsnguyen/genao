@@ -71,8 +71,9 @@ class Params():
         self.fpm_nlambd_radius            = params['coronagraph']['fpm_nlambd_radius']
         self.atmo_model                   = params['atmosphere']['atmo_model']
         self.scintillation                = params['atmosphere']['scintillation']
-        self._data_save_folder             = self.data_path_prefix / params['output']['data_save_folder']
-        self._frame_save_folder            = self.frame_path_prefix / params['output']['frame_save_folder']
+        self.r0                           = params['atmosphere']['r0']
+        self._data_save_folder            = self.data_path_prefix / params['output']['data_save_folder']
+        self._frame_save_folder           = self.frame_path_prefix / params['output']['frame_save_folder']
         self.frame_save_name              = params['output']['frame_save_name']
         self.video_save_name              = params['output']['video_save_name']
 
