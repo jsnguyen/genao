@@ -4,16 +4,29 @@ from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 
 def main():
-    p = Params('standard_params.toml')
+    p = Params('limiting_mag_params.toml')
 
-    for i,mag in enumerate(np.arange(7,20,1)):
+    p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
+    p.use_print_through = True
 
-        p.i_mag = mag
-        data_save_folder  = f'data_imag_run_{i:03}'
-        frame_save_folder = f'frames_imag_run_{i:03}'
-        frame_save_name   = f'imag_run_{i:03}'
-        closed_loop(p, data_save_folder)
-        make_closed_loop_plots(p, data_save_folder, frame_save_folder, frame_save_name)
+    #rcond = 1e-2, 5e-3 seems to be good
+    #p.rcond = 5e-2
+    #response_matrix = np.load(p.response_matrix_filename)
+    #calc_reconstruction_matrix(p, response_matrix)
+
+    for i_mag in np.arange(5, 15, 1):
+        p.i_mag = i_mag
+        p.data_save_folder  = f'i_mag_{i_mag:02d}'
+        p.frame_save_folder = f'i_mag_{i_mag:02d}'
+        p.frame_save_name   = f'i_mag_{i_mag:02d}'
+        p.video_save_name   = f'i_mag_{i_mag:02d}'
+
+        p.derive_quantities()
+
+        probe_modal_response(p)
+        closed_loop(p)
+        generate_science_data(p)
+        make_closed_loop_plots(p)
 
 if __name__=='__main__':
     main()

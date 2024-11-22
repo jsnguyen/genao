@@ -19,6 +19,7 @@ def closed_loop(p):
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
     apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
+    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.wfs_wavelength) # use wfs wavelength for the closed loop since we don't do science light here
 
     reference_psf = prop.forward(sci_wf).power / sci_wf.total_power
@@ -52,8 +53,17 @@ def closed_loop(p):
 
     print('Running closed loop simulation!')
 
+    save_size = p.chunksize
+    if p.chunksize > p.n_iter:
+        save_size = p.n_iter
+
+    save_atmo_phase = np.zeros((save_size, p.pupil_grid_len*p.pupil_grid_len))
+    save_tweeter = np.zeros((save_size, p.num_modes))
+    save_wfs_image = np.zeros((save_size, p.wfs_pixel_len, p.wfs_pixel_len))
+
     # this loop only has wfs images, no science images
     iter_time = 0
+    chunk_iter = 0
     for i in tqdm(range(p.n_iter)):
 
         atmo_wfs_wf = atmos.forward(wfs_wf)
@@ -88,11 +98,32 @@ def closed_loop(p):
 
         iter_time += p.latency
         atmos.evolve_until(iter_time)
-        atmo_phase = atmos.phase_for(p.sci_wavelength)# * p.wfs_wavelength / (2*np.pi)
+        #atmo_phase = atmos.phase_for(p.sci_wavelength)# * p.wfs_wavelength / (2*np.pi)
+        atmo_phase = atmos.phase_for(1) # phase for 1 gives an achromatic phase screen
 
-        np.save(p.data_save_folder / f'atmo_phase_{i:04}.npy', atmo_phase)
-        np.save(p.data_save_folder / f'dm_act_{i:04}.npy', tweeter.actuators)
-        np.save(p.data_save_folder / f'wfs_image_{i:04}.npy', wfs_image.shaped)
+        save_iter = i % p.chunksize
+        save_atmo_phase[save_iter,:] = atmo_phase
+        save_tweeter[save_iter,:] = tweeter.actuators
+        save_wfs_image[save_iter,:,:] = wfs_image.shaped
+
+        # if we have reached the chunksize or the last iteration, save the data
+        if ((i % p.chunksize == 0) and (i !=0)) or (i == p.n_iter-1):
+            np.save(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy', save_atmo_phase)
+            np.save(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy', save_tweeter)
+            np.save(p.data_save_folder / f'wfs_image_{chunk_iter:04}.npy', save_wfs_image)
+
+            # empty arrays to be filled again...
+            save_atmo_phase.fill(0)
+            save_tweeter.fill(0)
+            save_wfs_image.fill(0)
+
+            chunk_iter += 1
+
+        '''
+        np.save(p.data_save_folder / f'atmo_phase_{i:06}.npy', atmo_phase)
+        np.save(p.data_save_folder / f'dm_act_{i:06}.npy', tweeter.actuators)
+        np.save(p.data_save_folder / f'wfs_image_{i:06}.npy', wfs_image.shaped)
+        '''
 
         iter_time += p.dt
         atmos.evolve_until(iter_time)
@@ -106,21 +137,30 @@ def generate_science_data(p):
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
     apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
+    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
     reference_psf = np.load(p.data_save_folder / f'reference_psf.npy')
+
+    save_psf = np.zeros((p.n_iter, p.focal_grid_len, p.focal_grid_len))
+    save_coro_psf = np.zeros((p.n_iter, p.focal_grid_len, p.focal_grid_len))
 
     args = []
     times = []
     strehls = []
     iter_time = 0
+    chunk_iter = 0
     for i in tqdm(range(p.n_iter)):
 
-        raw_atmo_phase = np.load(p.data_save_folder / f'atmo_phase_{i:04}.npy')
-        raw_dm_act = np.load(p.data_save_folder / f'dm_act_{i:04}.npy')
-        raw_wfs_image = np.load(p.data_save_folder / f'wfs_image_{i:04}.npy')
+        if (i % p.chunksize == 0):
+            save_achrom_atmo_phase = np.load(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy')
+            save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
 
-        atmos = PhaseApodizer(Field(raw_atmo_phase, pupil_grid))
+        save_iter = i % p.chunksize
+        raw_achrom_atmo_phase = save_achrom_atmo_phase[save_iter,:]
+        raw_dm_act = save_dm_act[save_iter,:]
+
+        atmos = PhaseApodizer(Field(raw_achrom_atmo_phase/p.sci_wavelength, pupil_grid))
         tweeter.actuators = raw_dm_act
 
         atmo_sci_wf = atmos.forward(sci_wf)
@@ -131,14 +171,27 @@ def generate_science_data(p):
         wf_after_dm = tweeter.forward(atmo_sci_wf)
         psf = prop.forward(wf_after_dm).power / sci_wf.total_power
         wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
+        #after_coronagraph_wf = propagate_coronagraph(sci_wf, apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid)
         coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
 
         times.append(iter_time)
         s = calc_strehl_ratio(psf, reference_psf)
         strehls.append(s)
 
-        np.save(p.data_save_folder / f'psf_{i:04}.npy', psf.shaped)
-        np.save(p.data_save_folder / f'coro_psf_{i:04}.npy', coro_psf.shaped)
+        save_iter = i % p.chunksize
+        save_psf[save_iter,:,:] = psf.shaped
+        save_coro_psf[save_iter,:,:] = coro_psf.shaped
+
+        # if we have reached the chunksize or the last iteration, save the data
+        if ((i % p.chunksize == 0) and (i !=0)) or (i == p.n_iter-1):
+            np.save(p.data_save_folder / f'psf_{chunk_iter:04}.npy', save_psf)
+            np.save(p.data_save_folder / f'coro_psf_{chunk_iter:04}.npy', save_coro_psf)
+
+            save_psf.fill(0)
+            save_coro_psf.fill(0)
+
+            chunk_iter += 1
+
         np.save(p.data_save_folder / f'times.npy', np.array(times))
         np.save(p.data_save_folder / f'strehls.npy', np.array(strehls))
 
@@ -153,6 +206,7 @@ def make_closed_loop_plots(p, framerate=24):
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
     #apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
+    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
     reference_psf = np.load(p.data_save_folder / f'reference_psf.npy')
@@ -161,12 +215,22 @@ def make_closed_loop_plots(p, framerate=24):
     times = []
     strehls = []
     iter_time = 0
+    chunk_iter = 0
     for i in range(p.n_iter):
 
-        raw_dm_act = np.load(p.data_save_folder / f'dm_act_{i:04}.npy')
-        raw_wfs_image = np.load(p.data_save_folder / f'wfs_image_{i:04}.npy')
-        psf = np.load(p.data_save_folder / f'psf_{i:04}.npy')
-        coro_psf = np.load(p.data_save_folder / f'coro_psf_{i:04}.npy')
+        if (i % p.chunksize == 0):
+            save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
+            save_wfs_image = np.load(p.data_save_folder / f'wfs_image_{chunk_iter:04}.npy')
+            save_psf = np.load(p.data_save_folder / f'psf_{chunk_iter:04}.npy')
+            save_coro_psf = np.load(p.data_save_folder / f'coro_psf_{chunk_iter:04}.npy')
+
+            chunk_iter += 1
+
+        save_iter = i % p.chunksize
+        raw_dm_act = save_dm_act[save_iter,:]
+        raw_wfs_image = save_wfs_image[save_iter,:,:]
+        psf = save_psf[save_iter,:,:]
+        coro_psf = save_coro_psf[save_iter,:,:]
 
         tweeter.actuators = raw_dm_act
 

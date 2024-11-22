@@ -251,3 +251,36 @@ def radial_statistics(data, annulus_width=1, mode='mean'):
             radii.append(radius * annulus_width)
 
     return np.array(radii), np.array(res)
+
+def linear_interpret_wavefront(wavefront, grid):
+    return Wavefront(make_linear_interpolator(wavefront.electric_field)(grid), wavelength=wavefront.wavelength)
+
+def propagate_arbitrary_wavefront(wavefront, optic, optic_grid):
+    '''
+    Propagate a wavefront through an optic with a different sized grid than the original wavefront, then returns the wavefront on the original grid.
+    Used so that the optic itself doesn't have to be interpolated
+    '''
+    before_optic_wf = linear_interpret_wavefront(wavefront, optic_grid)
+    after_optic_wf = optic.forward(before_optic_wf)
+    return after_optic_wf
+
+def propagate_coronagraph(wavefront, apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid):
+
+    after_apodizer_wf = propagate_arbitrary_wavefront(wavefront, apodizer_optic, apodizer_pupil_grid)
+    after_lyot_coronagraph_wf = propagate_arbitrary_wavefront(after_apodizer_wf, lyot_coronagraph_optic, lyot_stop_pupil_grid)
+    after_coronagraph_wf = linear_interpret_wavefront(after_lyot_coronagraph_wf, wavefront.grid)
+    return after_coronagraph_wf
+
+def get_real_diameter(shape):
+    '''
+    Returns the real diameter according to the shape of the image
+    Based off of the readme in the coronagraphs folder
+    '''
+
+    if shape == (1000,1000) or shape == (500,500):
+        diameter = 8
+    elif shape == (1200,1200):
+        diameter = 9.6
+    elif shape == (5000,5000):
+        diameter = 10
+    return diameter

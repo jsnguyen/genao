@@ -1,7 +1,6 @@
 [telescope]
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
 sci_wavelength = 1.631e-6 # 1.631 micrometers
-#sci_wavelength = e-6 # 1.631 micrometers
 wfs_bandpass = 300e-9 # 300 nanometers
 sci_bandpass = 1 # might need this later
 pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
@@ -50,9 +49,11 @@ num_modes = 1936 # 44*44 for gpi tweeter
 use_gpi_dead_actuators = false # not implemented yet...
 
 [coronagraph]
-fpm_nlambd_radius = 3.4764
+apodizer_filename = 'GPI2_JHK_H_A_broadband_without_grid_and_fiducials.fits'
+lyot_stop_filename = 'GPI2_LS_broadband.fits'
 
 [atmosphere]
+seed = 10
 # keck r0 was measured to be around ~0.20m at 500 nm
 atmo_model = 'keck' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
 scintillation = false
@@ -63,3 +64,4 @@ data_save_folder  = "sim"
 frame_save_folder = "sim"
 frame_save_name   = "sim"
 video_save_name   = "sim"
+chunksize = 4096

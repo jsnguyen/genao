@@ -206,23 +206,76 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
     return pwfs_aperture
 
+def make_fpm_masks(p, focal_grid):
+    # sizes in mas
+    fpm_mask_sizes = {'Y': 156.2,
+                    'J': 184.7,
+                    'H': 246.7,
+                    'K1': 306.3}
+
+    # rederive the central wavelengths based on fpm mask sizes on sky
+    central_wavelengths = {}
+    for key in fpm_mask_sizes.keys():
+        central_wavelengths[key] = fpm_mask_sizes[key]/1e3 * (1/3600)*(np.pi/180) / (5.6 / p.telescope_diameter) # 5.6 lambda/D was used to calculate these sizes
+
+    fpms = {}
+    for key in fpm_mask_sizes.keys():
+        lamb = central_wavelengths[key]
+        fpms[key] = 1-make_circular_aperture(p.focal_n_lambd * lamb/p.telescope_diameter)(focal_grid)
+
+    return fpms
+
 def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
+    '''
+    This version rescales the coronagraphs to fit the simulation pupil grid.
+    This version is probably not totally correct.
+    '''
+
     assumed_diameter = 8 # assume diameter of the image in the files
-    apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(f'GPI2_H_K1_owa12_symmetrized_dual_without_grid_and_fiducials.fits')
+    apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(f'GPI2_JHK_H_A_broadband_without_grid_and_fiducials.fits')
     apodizer_large = fits.getdata(apodizer_filename).astype(np.float64)
     apodizer = rescale_array(apodizer_large, assumed_diameter, pupil_grid)
     
     apodizer_optics = Apodizer(apodizer)
     
-    lyot_stop_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.lyot_stops').joinpath(f'GPI2_symmetrized_dual.fits')
+    lyot_stop_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.lyot_stops').joinpath(f'GPI2_LS_broadband.fits')
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
     lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
-    fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.sci_lambd)(focal_grid)
+    # fpm is wavelength dependent, so make coronagraph based on wavelength
+    fpms = make_fpm_masks(p, focal_grid)
+    fpm = fpms[p.filter_used]
+
+    #fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.sci_lambd)(focal_grid)
     
     lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
 
     return apodizer_optics, lyot_coronagraph
+
+def make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid):
+    '''
+    This version does not rescale the coronagraphs at all and interpolates the wavefront instead of rescaling the coronagraphs
+    This one is probably "more correct", but slower
+    '''
+
+    apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(p.apodizer_filename)
+    apodizer_large = fits.getdata(apodizer_filename).astype(np.int64)
+
+    apodizer_pupil_grid = make_pupil_grid(apodizer_large.shape, diameter=get_real_diameter(apodizer_large.shape))
+    apodizer_optics = Apodizer(apodizer_large.ravel())
+
+    lyot_stop_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.lyot_stops').joinpath(p.lyot_stop_filename)
+    lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
+
+    lyot_stop_pupil_grid = make_pupil_grid(lyot_stop_large.shape, diameter=get_real_diameter(lyot_stop_large.shape))
+
+    # fpm is wavelength dependent, so make coronagraph based on wavelength
+    fpms = make_fpm_masks(p, focal_grid)
+    fpm = fpms[p.filter_used]
+
+    lyot_coronagraph_optics = LyotCoronagraph(pupil_grid, fpm, lyot_stop_large.ravel(), focal_plane_mask_grid=focal_grid)
+    
+    return apodizer_optics, apodizer_pupil_grid, lyot_coronagraph_optics, lyot_stop_pupil_grid
 
 def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     old_coronagraph_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.old').joinpath(f'GPI-FFT-GRAY-5.2.fits')
@@ -245,7 +298,6 @@ def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     old_lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop=rescaled_old_lyot_stop, focal_plane_mask_grid=focal_grid)
 
     return old_apodizer_optics, old_lyot_coronagraph
-
 
 def make_atmosphere(p):
 

@@ -68,7 +68,9 @@ class Params():
         self.modal_basis                  = params['dm']['modal_basis']
         self.num_modes                    = params['dm']['num_modes']
         self.use_gpi_dead_actuators       = params['dm']['use_gpi_dead_actuators']
-        self.fpm_nlambd_radius            = params['coronagraph']['fpm_nlambd_radius']
+        self.apodizer_filename            = params['coronagraph']['apodizer_filename']
+        self.lyot_stop_filename           = params['coronagraph']['lyot_stop_filename']
+        self.seed                         = params['atmosphere']['seed']
         self.atmo_model                   = params['atmosphere']['atmo_model']
         self.scintillation                = params['atmosphere']['scintillation']
         self.r0                           = params['atmosphere']['r0']
@@ -76,6 +78,9 @@ class Params():
         self._frame_save_folder           = self.frame_path_prefix / params['output']['frame_save_folder']
         self.frame_save_name              = params['output']['frame_save_name']
         self.video_save_name              = params['output']['video_save_name']
+        self.chunksize                    = params['output']['chunksize']
+
+        self.focal_grid_len = int(self.focal_resolution * self.focal_n_lambd * 2) # times 2 b/c focal_n_lambd is radius
 
         # constants
         self.telescope_diameter = 7.701
@@ -115,7 +120,27 @@ class Params():
 
         self.dead_actuators_indices = [188, 611, 1157, 1749]
 
+        self.fpm_nlambd_radius = 5.6 # 5.6 lambda/D radius for all the FPMs
+
+        self.filters = {'Y'  : {'cut_on' : 0.95e-6, 'cut_off' : 1.12e-6},
+                        'J'  : {'cut_on' : 1.10e-6, 'cut_off' : 1.36e-6},
+                        'H'  : {'cut_on' : 1.50e-6, 'cut_off' : 1.80e-6},
+                        'K'  : {'cut_on' : 2.00e-6, 'cut_off' : 2.40e-6},
+                        'BB' : {'cut_on' : 0.95e-6, 'cut_off' : 2.40e-6}}
+
+
+
+        self.filter_used = self._find_filter_used(self.sci_wavelength)
+
         self.derive_quantities()
+
+    def _find_filter_used(self, wl):
+        for key in self.filters.keys():
+            if self.filters[key]['cut_on'] <= wl <= self.filters[key]['cut_off']:
+                return key
+        return None
+
+
 
     @property
     def data_save_folder(self):
@@ -153,8 +178,8 @@ class Params():
         self.wfs_lambd = self.wfs_wavelength/self.telescope_diameter
 
         self.modal_basis_filename = self.data_path_prefix / Path(f'{self.pupil_grid_len}gridlen_{self.modal_basis}basis_{self.num_modes:d}modes_{self.use_gpi_dead_actuators}dead_dm_modes.npy')
-        self.response_matrix_filename = self.data_path_prefix / Path(f'response_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp.npy')
-        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.rcond:.1e}rcond.npy')
+        self.response_matrix_filename = self.data_path_prefix / Path(f'response_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.i_mag:.1f}imag.npy')
+        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.i_mag:.1f}imag_{self.rcond:.1e}rcond.npy')
         self.response_images_filename = self.data_path_prefix / Path(f'wfs_image_{self.modal_basis}basis_{self.reconstruction_method}method_{self.num_modes:d}modes.fits')
 
     def make_data_folders(self):

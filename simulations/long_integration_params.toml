@@ -1,0 +1,67 @@
+[telescope]
+wfs_wavelength = 0.747e-6 # 0.747 micrometers
+sci_wavelength = 1.631e-6 # 1.631 micrometers
+wfs_bandpass = 300e-9 # 300 nanometers
+sci_bandpass = 1 # might need this later
+pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
+aperture_len = 240 # pixels, size of the aperture in pixels
+focal_resolution = 8 # the focal plane resolution
+focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # of lambda/D 
+supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
+use_print_through = true
+throughput = 0.3 # estimate...
+
+# note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
+
+[loop]
+freq = 2000 # Hz
+start_delay = 0.0 # sec
+total_time = 0.05 # sec
+leakage = 0.0 # fraction less than 1
+gain = 0.5 # fraction less than 1
+#latency = 1e-3 # 2 times the loop freq
+latency = 400e-6 # sec
+
+[probe]
+probe_amp_factor = 0.1 # percentage of wfs_wavelength to use as probes for DM
+
+[reconstruction]
+rcond = 0.1 # condition for solving reconstruction matrix, percentage
+reconstruction_method = 'full_frame'
+
+[pwfs]
+wfs_pixel_len = 240 # size of detector, pixels
+distance_between_pwfs_pupils = 120 # pixels
+diameter_of_pwfs_pupils = 60 # pixels
+num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
+pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
+mod_lambd = 3 # factor of lambda/D for the modulation radius
+i_mag = 0 # I-band magnitude
+
+[camera]
+camera_binning = 1
+emgain = 1
+add_noise = true
+
+[dm]
+modal_basis = 'zonal' # can be zernike or disc harmonics
+num_modes = 1936 # 44*44 for gpi tweeter
+use_gpi_dead_actuators = false # not implemented yet...
+
+[coronagraph]
+apodizer_filename = 'GPI2_JHK_H_A_broadband_without_grid_and_fiducials.fits'
+lyot_stop_filename = 'GPI2_LS_broadband.fits'
+
+[atmosphere]
+seed = 10
+# keck r0 was measured to be around ~0.20m at 500 nm
+atmo_model = 'keck' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
+scintillation = false
+r0 = 0.2 # meters
+
+[output]
+data_save_folder  = "sim"
+frame_save_folder = "sim"
+frame_save_name   = "sim"
+video_save_name   = "sim"
+chunksize = 4096
