@@ -8,8 +8,13 @@ def main():
     p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
     p.use_print_through = False
 
-    p.atmo_model = 'keck_bad' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
+    # keck_bad uses the seed
+    p.atmo_model = 'keck_bad'
     p.seed = 1359183
+
+    # keck does not use the seed
+    #p.atmo_model = 'keck'
+    #p.seed = 1359183
 
     p.derive_quantities()
 
