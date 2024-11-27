@@ -67,3 +67,4 @@ video_save_name   = "long_integration"
 chunksize = 4096
 average_chunks = false
 use_shared_memory = false
+overwrite = false

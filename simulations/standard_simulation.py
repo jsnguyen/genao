@@ -11,7 +11,7 @@ def main():
     p.freq = 2000
     p.total_time = 0.1 # sec
     p.leakage = 1e-3
-    p.rcond = 0.25
+    p.rcond = 0.1
     #p.seed = 1359183
 
     p.derive_quantities()

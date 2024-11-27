@@ -17,7 +17,6 @@ def closed_loop(p):
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    #apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
     #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.wfs_wavelength) # use wfs wavelength for the closed loop since we don't do science light here
 
@@ -156,10 +155,12 @@ def closed_loop(p):
             atmos.evolve_until(iter_time)
 
     except KeyboardInterrupt:
-        print('Keyboard interrupt! Clearing shared memory...')
+        print('Keyboard interrupt!')
+        sys.exit(0)
 
     finally:
         if p.use_shared_memory:
+            print('Clearing shared memory...')
             for shm in shm_blocks:
                 shm.close()
                 shm.unlink()
@@ -172,7 +173,6 @@ def generate_science_data(p, wl_index=None):
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
     apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
@@ -267,12 +267,6 @@ def generate_science_data(p, wl_index=None):
             wf_after_dm = tweeter.forward(atmo_sci_wf)
             psf = prop.forward(wf_after_dm).power
 
-            '''
-            # old way of doing it
-            wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
-            coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
-            '''
-
             # propagate wavefront by interpolating the wavefront, not the apodizer
             after_apodizer_wf = propagate_arbitrary_wavefront(wf_after_dm, apodizer_optic, apodizer_pupil_grid, output_grid = pupil_grid)
             after_lyot_coronagraph_wf = lyot_coronagraph_optic.forward(after_apodizer_wf)
@@ -327,9 +321,11 @@ def generate_science_data(p, wl_index=None):
 
     except KeyboardInterrupt:
         print('Keyboard interrupt! Clearing shared memory...')
+        sys.exit(0)
 
     finally:
         if p.use_shared_memory:
+            print('Clearing shared memory...')
             for shm in shm_blocks:
                 shm.close()
                 shm.unlink()
@@ -342,7 +338,6 @@ def make_closed_loop_plots(p, framerate=24):
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    #apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
     #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 

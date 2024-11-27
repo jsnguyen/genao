@@ -69,3 +69,4 @@ video_save_name   = "sim"
 chunksize = 4096
 average_chunks = true
 use_shared_memory = true
+overwrite = false

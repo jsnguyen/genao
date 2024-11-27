@@ -1,3 +1,4 @@
+import sys
 import tomllib
 import json
 from pathlib import Path
@@ -81,6 +82,7 @@ class Params():
         self.chunksize                    = params['output']['chunksize']
         self.average_chunks               = params['output']['average_chunks']
         self.use_shared_memory            = params['output']['use_shared_memory']
+        self.overwrite                    = params['output']['overwrite']
 
         self.focal_grid_len = int(self.focal_resolution * self.focal_n_lambd * 2) # times 2 b/c focal_n_lambd is radius
 
@@ -182,11 +184,16 @@ class Params():
 
     def make_data_folders(self):
 
+        if not self.overwrite and self.data_save_folder.exists():
+            raise ValueError(f'{self.data_save_folder} exists, overwrite = {self.overwrite}, exiting...')
+
         print(f'Saving data to   -> {self.data_save_folder}/')
         self.data_save_folder.mkdir(exist_ok=True, parents=True)
 
         print(f'Saving frames to -> {self.frame_save_folder}/')
         self.frame_save_folder.mkdir(exist_ok=True, parents=True)
+
+        print(f'Saving params to -> {(self.data_save_folder / self.frame_save_name).with_suffix('.json')}')
 
         clear_folder(self.data_save_folder, '*.npy')
         clear_folder(self.data_save_folder, '*.fits')
@@ -194,7 +201,6 @@ class Params():
         clear_folder(self.frame_save_folder, f'{self.frame_save_name}*.png')
         clear_folder(self.video_save_folder, f'{self.video_save_name}.mp4')
 
-        print(f'Saving params to -> {(self.data_save_folder / self.frame_save_name).with_suffix('.json')}')
         save_object_to_json(self, (self.data_save_folder / self.frame_save_name).with_suffix('.json'))
 
 def object_to_dict(obj):
