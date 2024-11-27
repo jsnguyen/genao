@@ -45,3 +45,21 @@ All of the main parts of the code are found in the `src/gpi2_ao_sims` folder. Th
 `simulations` folder at the top level has a few example simulations that show how to change things like the limiting magnitude, or control loop parameters.
 
 `notebooks` has a few `jupyter` notebooks I was using for development, they are mostly just scratch paper but kept for posterity.
+
+## TODO
+
+* tools for quick analysis after simulation is done
+* need functions that can load simulation data after the fact
+* more info, more customization on post-run fast plots
+* generating contrast curves, psf plots
+* look at fast modulation for pyramid, might be okay now
+* make picking coronagraphs more intuitive...
+* look back at FPM? how should it work... sizing still might be wrong
+* weird atmo seed needs to be fixed, removed seeds for now
+* ifu simulation?
+* split woofer/tweeter
+* camera noise, how to make limiting mag simulations work?
+* summary of saved data, what is saved what isn't?
+* need to also figure out multithreading to make parallel runs possible
+* GPU support?
+* profiling?

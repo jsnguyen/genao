@@ -10,6 +10,7 @@ focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # o
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
 use_print_through = true
 throughput = 1.0 # estimate...
+chromatic = false
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
