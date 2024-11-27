@@ -10,7 +10,7 @@ def main():
     p.rcond = 0.25
     p.average_chunks = True
 
-    wls = np.linspace(p.filters['H']['cut_on'], p.filters['H']['cut_off'], 5)
+    p.wls = np.linspace(p.filters['H']['cut_on'], p.filters['H']['cut_off'], 5)
 
     p.use_print_through = True
 
@@ -26,9 +26,7 @@ def main():
     #generate_science_data(p)
     #make_closed_loop_plots(p)
 
-    for i,wl in enumerate(wls):
-        p.sci_wavelength = wl
-        generate_science_data(p,wl_index=i)
+    generate_science_data(p)
 
     ####################################################################################################
 
@@ -45,10 +43,7 @@ def main():
     closed_loop(p)
     #generate_science_data(p)
     #make_closed_loop_plots(p)
-
-    for i,wl in enumerate(wls):
-        p.sci_wavelength = wl
-        generate_science_data(p,wl_index=i)
+    generate_science_data(p)
 
 if __name__=='__main__':
     main()

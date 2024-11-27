@@ -165,9 +165,27 @@ def closed_loop(p):
                 shm.close()
                 shm.unlink()
 
-def generate_science_data(p, wl_index=None):
+def generate_science_data(p):
 
-    print('Generating science data...')
+    if p.chromatic and p.sci_wls is not None:
+        print('Generating chromatic science data...')
+        print(f'{len(p.sci_wls)} wavelengths to simulate...')
+
+        np.save(p.data_save_folder / 'sci_wls.npy', p.sci_wls)
+        for i,wl in enumerate(p.sci_wls):
+            p.sci_wavelength = wl
+            generate_science_data_monochromatic(p, wl_index=i)
+
+    elif p.sci_wls is None:
+        raise ValueError('Wavelengths to simulate is None! Please set p.sci_wls to a list of wavelengths to simulate.')
+
+    else:
+        print('Generating monochromatic science data...')
+        generate_science_data_monochromatic(p)
+
+def generate_science_data_monochromatic(p, wl_index=None):
+
+    print(f'Generating science data at sci_wavelength = {p.sci_wavelength*1e6:.3f} um')
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
@@ -330,9 +348,40 @@ def generate_science_data(p, wl_index=None):
                 shm.close()
                 shm.unlink()
 
-def make_closed_loop_plots(p, framerate=24):
+def make_closed_loop_plots(p, **kwargs):
+    if p.chromatic and p.sci_wls is not None:
+        print('Making closed loop plots for all wavelengths...')
+        print(f'{len(p.sci_wls)} wavelengths to plot...')
 
-    print('Making closed loop plots...')
+        for i,wl in enumerate(p.sci_wls):
+            p.sci_wavelength = wl
+            make_closed_loop_plots_monochromatic(p, wl_index=i, **kwargs)
+
+    elif p.sci_wls is None:
+        raise ValueError('Wavelengths to simulate is None! Please set p.sci_wls to a list of wavelengths to simulate.')
+
+    else:
+        print('Making closed loop plots...')
+        make_closed_loop_plots_monochromatic(p, **kwargs)
+
+def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
+
+    reference_psf_name = 'reference_psf'
+    dm_act_name = 'dm_act'
+    wfs_image_name = 'wfs_image'
+    psf_name = 'psf'
+    coro_psf_name = 'coro_psf'
+
+    frame_save_name = p.frame_save_name
+    video_save_name = p.video_save_name
+
+    if wl_index is not None:
+        reference_psf_name += f'_{wl_index:02}'
+        psf_name += f'_{wl_index:02}'
+        coro_psf_name += f'_{wl_index:02}'
+
+        frame_save_name += f'_{wl_index:02}'
+        video_save_name += f'_{wl_index:02}'
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
@@ -341,7 +390,7 @@ def make_closed_loop_plots(p, framerate=24):
     #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
-    reference_psf = np.load(p.data_save_folder / f'reference_psf.npy')
+    reference_psf = np.load(p.data_save_folder / f'{reference_psf_name}.npy')
 
     args = []
     times = []
@@ -351,10 +400,10 @@ def make_closed_loop_plots(p, framerate=24):
     for i in range(p.n_iter):
 
         if (i % p.chunksize == 0):
-            save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
-            save_wfs_image = np.load(p.data_save_folder / f'wfs_image_{chunk_iter:04}.npy')
-            save_psf = np.load(p.data_save_folder / f'psf_{chunk_iter:04}.npy')
-            save_coro_psf = np.load(p.data_save_folder / f'coro_psf_{chunk_iter:04}.npy')
+            save_dm_act = np.load(p.data_save_folder / f'{dm_act_name}_{chunk_iter:04}.npy')
+            save_wfs_image = np.load(p.data_save_folder / f'{wfs_image_name}_{chunk_iter:04}.npy')
+            save_psf = np.load(p.data_save_folder / f'{psf_name}_{chunk_iter:04}.npy')
+            save_coro_psf = np.load(p.data_save_folder / f'{coro_psf_name}_{chunk_iter:04}.npy')
 
             chunk_iter += 1
 
@@ -379,7 +428,7 @@ def make_closed_loop_plots(p, framerate=24):
                      np.array(strehls),
                      p.total_time,
                      p.frame_save_folder,
-                     p.frame_save_name))
+                     frame_save_name))
 
         iter_time += p.dt
 
@@ -387,8 +436,8 @@ def make_closed_loop_plots(p, framerate=24):
         res = tqdm(pool.imap(fast_plot_sim, args), total=len(args))
         tuple(res)
 
-    print(f'Saving video to -> {p.video_save_folder}/{p.video_save_name}.mp4')
-    fp.make_mp4_from_files(p.frame_save_folder/f'{p.frame_save_name}_%04d.png', p.video_save_folder/f'{p.video_save_name}.mp4', framerate)
+    print(f'Saving video to -> {p.video_save_folder}/{video_save_name}.mp4')
+    fp.make_mp4_from_files(p.frame_save_folder/f'{frame_save_name}_%04d.png', p.video_save_folder/f'{video_save_name}.mp4', framerate)
 
 def probe_modal_response(p, force_reprobe=False, force_recalc=False):
 

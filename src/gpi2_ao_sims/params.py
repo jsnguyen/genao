@@ -1,22 +1,9 @@
-import sys
 import tomllib
 import json
 from pathlib import Path
 from decimal import Decimal
 
 from gpi2_ao_sims.helper_funcs import *
-
-# if any of these things change you have to redo the modal response
-#self.aperture_len             = params['telescope']['aperture_len']
-#probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
-#self.wfs_len                      = params['pwfs']['wfs_len']
-#self.rcond = 1e-3 # condition for solving reconstruction matrix, percentage
-#self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
-#self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
-#self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
-#self.oversize_factor              = params['pwfs']['oversize_factor']
-#self.mod_lambd                    = params['pwfs']['mod_lambd']
-#self.num_modes                    = params['dm']['num_modes']
 
 class Params():
     def __init__(self, params_filename):
@@ -47,6 +34,7 @@ class Params():
         self.supersample                  = params['telescope']['supersample']
         self.use_print_through            = params['telescope']['use_print_through']
         self.throughput                   = params['telescope']['throughput']
+        self.chromatic                    = params['telescope']['chromatic']
         self.freq                         = params['loop']['freq']
         self.start_delay                  = params['loop']['start_delay']
         self.total_time                   = params['loop']['total_time']
@@ -83,6 +71,8 @@ class Params():
         self.average_chunks               = params['output']['average_chunks']
         self.use_shared_memory            = params['output']['use_shared_memory']
         self.overwrite                    = params['output']['overwrite']
+
+        self.sci_wls = None
 
         self.focal_grid_len = int(self.focal_resolution * self.focal_n_lambd * 2) # times 2 b/c focal_n_lambd is radius
 
@@ -126,11 +116,16 @@ class Params():
 
         self.fpm_lambd = 5.6 # 5.6 lambda/D DIAMETER for all the FPMs
 
+        # found this from a document somewhere on the google drive...
         self.filters = {'Y'  : {'cut_on' : 0.95e-6, 'cut_off' : 1.12e-6},
                         'J'  : {'cut_on' : 1.10e-6, 'cut_off' : 1.36e-6},
                         'H'  : {'cut_on' : 1.50e-6, 'cut_off' : 1.80e-6},
                         'K'  : {'cut_on' : 2.00e-6, 'cut_off' : 2.40e-6},
                         'BB' : {'cut_on' : 0.95e-6, 'cut_off' : 2.40e-6}}
+        
+        for band in self.filters.keys():
+            self.filters[band]['bandwidth'] = self.filters[band]['cut_off'] - self.filters[band]['cut_on']
+            self.filters[band]['central_wl'] = (self.filters[band]['cut_off'] - self.filters[band]['cut_on']) / 2.0
 
         self.filter_used = self._find_filter_used(self.sci_wavelength)
 

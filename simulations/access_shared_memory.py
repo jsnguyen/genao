@@ -74,13 +74,6 @@ def access_closed_loop_shared_memory():
                 wf_after_dm = tweeter.forward(atmo_sci_wf)
                 psf = prop.forward(wf_after_dm).power / sci_wf.total_power
 
-
-                '''
-                # old way of doing it
-                wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
-                coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
-                '''
-
                 # propagate wavefront by interpolating the wavefront, not the apodizer
                 after_apodizer_wf = propagate_arbitrary_wavefront(wf_after_dm, apodizer_optic, apodizer_pupil_grid, output_grid = pupil_grid)
                 after_lyot_coronagraph_wf = lyot_coronagraph_optic.forward(after_apodizer_wf)

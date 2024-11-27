@@ -14,6 +14,9 @@ def main():
     p.rcond = 0.1
     #p.seed = 1359183
 
+    p.chromatic = True
+    p.sci_wls = np.linspace(p.filters['BB']['cut_on'], p.filters['BB']['cut_off'], 5)
+
     p.derive_quantities()
 
     #rcond = 1e-2, 5e-3 seems to be good
@@ -21,9 +24,9 @@ def main():
     #response_matrix = np.load(p.response_matrix_filename)
     #calc_reconstruction_matrix(p, response_matrix)
 
-    probe_modal_response(p)
-    closed_loop(p)
-    generate_science_data(p)
+    #probe_modal_response(p)
+    #closed_loop(p)
+    #generate_science_data(p)
     make_closed_loop_plots(p)
 
 if __name__=='__main__':
