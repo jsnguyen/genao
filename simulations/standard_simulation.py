@@ -24,9 +24,9 @@ def main():
     #response_matrix = np.load(p.response_matrix_filename)
     #calc_reconstruction_matrix(p, response_matrix)
 
-    #probe_modal_response(p)
-    #closed_loop(p)
-    #generate_science_data(p)
+    probe_modal_response(p)
+    closed_loop(p)
+    generate_science_data(p)
     make_closed_loop_plots(p)
 
 if __name__=='__main__':

@@ -10,7 +10,8 @@ def main():
     p.rcond = 0.25
     p.average_chunks = True
 
-    p.wls = np.linspace(p.filters['H']['cut_on'], p.filters['H']['cut_off'], 5)
+    p.chromatic = True
+    p.sci_wls = np.linspace(p.filters['H']['cut_on'], p.filters['H']['cut_off'], 5)
 
     p.use_print_through = True
 

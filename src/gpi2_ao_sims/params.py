@@ -1,4 +1,5 @@
 import tomllib
+import pickle
 import json
 from pathlib import Path
 from decimal import Decimal
@@ -189,6 +190,7 @@ class Params():
         self.frame_save_folder.mkdir(exist_ok=True, parents=True)
 
         print(f'Saving params to -> {(self.data_save_folder / self.frame_save_name).with_suffix('.json')}')
+        print(f'Saving params to -> {(self.data_save_folder / self.frame_save_name).with_suffix('.pickle')}')
 
         clear_folder(self.data_save_folder, '*.npy')
         clear_folder(self.data_save_folder, '*.fits')
@@ -197,6 +199,9 @@ class Params():
         clear_folder(self.video_save_folder, f'{self.video_save_name}.mp4')
 
         save_object_to_json(self, (self.data_save_folder / self.frame_save_name).with_suffix('.json'))
+
+        with open((self.data_save_folder / self.frame_save_name).with_suffix('.pickle'), 'wb') as output_file:
+            pickle.dump(self, output_file)
 
 def object_to_dict(obj):
     """
