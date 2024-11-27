@@ -9,7 +9,7 @@ focal_resolution = 8 # the focal plane resolution
 focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # of lambda/D 
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
 use_print_through = true
-throughput = 0.3 # estimate...
+throughput = 1.0 # estimate...
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
@@ -65,3 +65,5 @@ frame_save_folder = "sim"
 frame_save_name   = "sim"
 video_save_name   = "sim"
 chunksize = 4096
+average_chunks = false
+use_shared_memory = false

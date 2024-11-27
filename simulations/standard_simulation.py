@@ -6,7 +6,14 @@ def main():
 
     p.add_noise = False # no noise, zonal basis and low as possible rcond gives you square dark hole
     p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
-    p.use_print_through = True
+    p.use_print_through = False
+
+    p.freq = 2000
+    p.total_time = 0.1 # sec
+    p.leakage = 1e-3
+    p.rcond = 0.25
+    #p.seed = 1359183
+
     p.derive_quantities()
 
     #rcond = 1e-2, 5e-3 seems to be good

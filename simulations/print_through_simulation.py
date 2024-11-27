@@ -13,7 +13,7 @@ def main():
     p.video_save_name   = 'print_through'
     p.derive_quantities()
 
-    closed_loop(p)
+    #closed_loop(p)
     generate_science_data(p)
     make_closed_loop_plots(p)
 
@@ -24,7 +24,7 @@ def main():
     p.video_save_name   = 'no_print_through'
     p.derive_quantities()
 
-    closed_loop(p)
+    #closed_loop(p)
     generate_science_data(p)
     make_closed_loop_plots(p)
 

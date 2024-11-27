@@ -1,11 +1,10 @@
-from pathlib import Path
+import sys
+from multiprocessing import shared_memory
 
 import numpy as np
 
 from hcipy import *
 from tqdm import tqdm
-
-from parallelize import parallelize
 
 from gpi2_ao_sims.optics import *
 from gpi2_ao_sims.helper_funcs import *
@@ -18,14 +17,9 @@ def closed_loop(p):
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
-    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
+    #apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
+    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.wfs_wavelength) # use wfs wavelength for the closed loop since we don't do science light here
-
-    reference_psf = prop.forward(sci_wf).power / sci_wf.total_power
-
-    save_arr(p.data_save_folder / f'reference_psf.npy', reference_psf.shaped)
-    save_fits(p.data_save_folder / f'reference_psf.fits', reference_psf.shaped)
 
     dm_wf = tweeter.forward(wfs_wf)
     pyramid_wf = pyramid.forward(dm_wf)
@@ -57,78 +51,120 @@ def closed_loop(p):
     if p.chunksize > p.n_iter:
         save_size = p.n_iter
 
-    save_atmo_phase = np.zeros((save_size, p.pupil_grid_len*p.pupil_grid_len))
-    save_tweeter = np.zeros((save_size, p.num_modes))
-    save_wfs_image = np.zeros((save_size, p.wfs_pixel_len, p.wfs_pixel_len))
+    if p.use_shared_memory:
 
-    # this loop only has wfs images, no science images
-    iter_time = 0
-    chunk_iter = 0
-    for i in tqdm(range(p.n_iter)):
+        shapes = [(save_size, p.pupil_grid_len*p.pupil_grid_len),
+                  (save_size, p.num_modes),
+                  (save_size, p.wfs_pixel_len, p.wfs_pixel_len)]
 
-        atmo_wfs_wf = atmos.forward(wfs_wf)
+        names = ['ao_sim_atmo_phase', 'ao_sim_dm_act', 'ao_sim_wfs_image']
 
-        if p.use_print_through:
-            atmo_wfs_wf = m2_print_through.forward(atmo_wfs_wf)
+        shm_blocks = []
+        for s,n in zip(shapes,names):
+            nbytes = save_size * np.prod(s) * np.dtype(np.float64).itemsize
+            shm = shared_memory.SharedMemory(create=True, size=nbytes, name=n)
+            shm_blocks.append(shm)
 
-        dm_wf = tweeter.forward(atmo_wfs_wf)
-        pyramid_wf = pyramid.forward(dm_wf)
+        save_atmo_phase = np.ndarray((save_size, p.pupil_grid_len*p.pupil_grid_len), dtype=np.float64, buffer=shm_blocks[0].buf)
+        save_tweeter = np.ndarray((save_size, p.num_modes), dtype=np.float64, buffer=shm_blocks[1].buf)
+        save_wfs_image = np.ndarray((save_size, p.wfs_pixel_len, p.wfs_pixel_len), dtype=np.float64, buffer=shm_blocks[2].buf)
 
-        for el in pyramid_wf:
-            camera.integrate(el, p.dt/p.num_steps_modulation)
+        save_atmo_phase.fill(0)
+        save_tweeter.fill(0)
+        save_wfs_image.fill(0)
 
-        wfs_image = camera.read_out()
-        if p.camera_binning > 1:
-            wfs_image = bin_field(wfs_image, pwfs_grid, p.camera_binning)
-        if p.add_noise:
-            wfs_image = make_emccd_noise(wfs_image, p.emccd_read_noise, p.emgain)
+        shm = shared_memory.SharedMemory(create=True, size=np.dtype(np.int64).itemsize, name='ao_sim_save_iter')
+        shm_blocks.append(shm)
+        save_iter = np.ndarray((1), dtype=np.int64, buffer=shm.buf)
+        save_iter.fill(0)
 
-        if p.reconstruction_method == 'full_frame':
-            diff = wfs_image - reference
-            diff = diff[pyramid_pupil_mask > 0]
-            state = diff
+        shm = shared_memory.SharedMemory(create=True, size=np.dtype(np.int64).itemsize, name='ao_sim_write_flag')
+        shm_blocks.append(shm)
+        write_flag = np.ndarray((1), dtype=np.int64, buffer=shm.buf)
+        write_flag.fill(0)
 
-        elif p.reconstruction_method == 'slopes':
-            slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask) - reference
-            slopes = slopes.ravel()
-            state = slopes
+        for shm in shm_blocks:
+            print(f'Starting shared memory with name -> {shm.name}')
 
-        if not (iter_time < p.start_delay):
-            tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state)
+    else:
+        save_iter = np.ndarray((1), dtype=np.int64)
+        save_atmo_phase = np.zeros((save_size, p.pupil_grid_len*p.pupil_grid_len))
+        save_tweeter = np.zeros((save_size, p.num_modes))
+        save_wfs_image = np.zeros((save_size, p.wfs_pixel_len, p.wfs_pixel_len))
+        write_flag = np.ndarray((1), dtype=np.int64)
 
-        iter_time += p.latency
-        atmos.evolve_until(iter_time)
-        #atmo_phase = atmos.phase_for(p.sci_wavelength)# * p.wfs_wavelength / (2*np.pi)
-        atmo_phase = atmos.phase_for(1) # phase for 1 gives an achromatic phase screen
+    try:
+        # this loop only has wfs images, no science images
+        iter_time = 0
+        chunk_iter = 0
+        for i in tqdm(range(p.n_iter)):
 
-        save_iter = i % p.chunksize
-        save_atmo_phase[save_iter,:] = atmo_phase
-        save_tweeter[save_iter,:] = tweeter.actuators
-        save_wfs_image[save_iter,:,:] = wfs_image.shaped
+            atmo_wfs_wf = atmos.forward(wfs_wf)
 
-        # if we have reached the chunksize or the last iteration, save the data
-        if ((i % p.chunksize == 0) and (i !=0)) or (i == p.n_iter-1):
-            np.save(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy', save_atmo_phase)
-            np.save(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy', save_tweeter)
-            np.save(p.data_save_folder / f'wfs_image_{chunk_iter:04}.npy', save_wfs_image)
+            if p.use_print_through:
+                atmo_wfs_wf = m2_print_through.forward(atmo_wfs_wf)
 
-            # empty arrays to be filled again...
-            save_atmo_phase.fill(0)
-            save_tweeter.fill(0)
-            save_wfs_image.fill(0)
+            dm_wf = tweeter.forward(atmo_wfs_wf)
+            pyramid_wf = pyramid.forward(dm_wf)
 
-            chunk_iter += 1
+            for el in pyramid_wf:
+                camera.integrate(el, p.dt/p.num_steps_modulation)
 
-        '''
-        np.save(p.data_save_folder / f'atmo_phase_{i:06}.npy', atmo_phase)
-        np.save(p.data_save_folder / f'dm_act_{i:06}.npy', tweeter.actuators)
-        np.save(p.data_save_folder / f'wfs_image_{i:06}.npy', wfs_image.shaped)
-        '''
+            wfs_image = camera.read_out()
+            if p.camera_binning > 1:
+                wfs_image = bin_field(wfs_image, pwfs_grid, p.camera_binning)
+            if p.add_noise:
+                wfs_image = make_emccd_noise(wfs_image, p.emccd_read_noise, p.emgain)
 
-        iter_time += p.dt
-        atmos.evolve_until(iter_time)
+            if p.reconstruction_method == 'full_frame':
+                diff = wfs_image - reference
+                diff = diff[pyramid_pupil_mask > 0]
+                state = diff
 
-def generate_science_data(p):
+            elif p.reconstruction_method == 'slopes':
+                slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask) - reference
+                slopes = slopes.ravel()
+                state = slopes
+
+            if not (iter_time < p.start_delay):
+                tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state)
+
+            iter_time += p.latency
+            atmos.evolve_until(iter_time)
+            atmo_phase = atmos.phase_for(1) # phase for 1 gives an achromatic phase screen
+
+            write_flag[0] = 0
+            save_iter[0] = i % p.chunksize # an array so that we can save the iteration number in shared memory
+            save_atmo_phase[save_iter[0],:] = atmo_phase
+            save_tweeter[save_iter[0],:] = tweeter.actuators
+            save_wfs_image[save_iter[0],:,:] = wfs_image.shaped
+            write_flag[0] = 1
+
+            # if we have reached the chunksize or the last iteration, save the data
+            if ((i+1) % p.chunksize == 0) or (i == p.n_iter-1):
+                np.save(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy', save_atmo_phase)
+                np.save(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy', save_tweeter)
+                np.save(p.data_save_folder / f'wfs_image_{chunk_iter:04}.npy', save_wfs_image)
+                
+                # empty arrays to be filled again...
+                save_atmo_phase.fill(0)
+                save_tweeter.fill(0)
+                save_wfs_image.fill(0)
+                chunk_iter += 1
+
+            iter_time += p.dt
+            atmos.evolve_until(iter_time)
+
+    except KeyboardInterrupt:
+        print('Keyboard interrupt! Clearing shared memory...')
+
+    finally:
+        if p.use_shared_memory:
+            for shm in shm_blocks:
+                shm.close()
+                shm.unlink()
+
+def generate_science_data(p, wl_index=None):
 
     print('Generating science data...')
 
@@ -137,65 +173,166 @@ def generate_science_data(p):
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
     apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
-    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
+    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
-    reference_psf = np.load(p.data_save_folder / f'reference_psf.npy')
+    reference_psf = prop.forward(sci_wf).power
 
-    save_psf = np.zeros((p.n_iter, p.focal_grid_len, p.focal_grid_len))
-    save_coro_psf = np.zeros((p.n_iter, p.focal_grid_len, p.focal_grid_len))
+    if wl_index is not None:
+        save_arr(p.data_save_folder / f'reference_psf_{wl_index:02}.npy', reference_psf.shaped)
+        save_fits(p.data_save_folder / f'reference_psf_{wl_index:02}.fits', reference_psf.shaped)
+    else:
+        save_arr(p.data_save_folder / f'reference_psf.npy', reference_psf.shaped)
+        save_fits(p.data_save_folder / f'reference_psf.fits', reference_psf.shaped)
 
-    args = []
-    times = []
-    strehls = []
+    save_size = p.chunksize
+    if p.chunksize > p.n_iter:
+        save_size = p.n_iter
+
+    if p.use_shared_memory:
+
+        shapes = [(save_size, p.focal_grid_len, p.focal_grid_len),
+                  (save_size, p.focal_grid_len, p.focal_grid_len),
+                  (p.n_iter),
+                  (p.n_iter),
+                  (p.n_iter)]
+
+        names = ['ao_sim_psf', 'ao_sim_coro_psf', 'ao_sim_times', 'ao_sim_strehls', 'ao_sim_coro_total_power']
+
+        shm_blocks = []
+        for s,n in zip(shapes,names):
+            nbytes = save_size * np.prod(s) * np.dtype(np.float64).itemsize
+            shm = shared_memory.SharedMemory(create=True, size=nbytes, name=n)
+            shm_blocks.append(shm)
+
+        arr_psf = np.ndarray((save_size, p.focal_grid_len, p.focal_grid_len), dtype=np.float64, buffer=shm_blocks[0].buf)
+        arr_coro_psf = np.ndarray((save_size, p.focal_grid_len, p.focal_grid_len), dtype=np.float64, buffer=shm_blocks[1].buf)
+
+        arr_psf.fill(0)
+        arr_coro_psf.fill(0)
+
+        times = np.ndarray((p.n_iter), dtype=np.float64, buffer=shm_blocks[2].buf)
+        strehls = np.ndarray((p.n_iter), dtype=np.float64, buffer=shm_blocks[3].buf)
+        coro_total_power = np.ndarray((p.n_iter), dtype=np.float64, buffer=shm_blocks[4].buf)
+
+        times.fill(0)
+        strehls.fill(0)
+        coro_total_power.fill(0)
+
+        shm = shared_memory.SharedMemory(create=True, size=np.dtype(np.int64).itemsize, name='ao_sim_save_iter')
+        shm_blocks.append(shm)
+        save_iter = np.ndarray((1), dtype=np.int64, buffer=shm.buf)
+        save_iter.fill(0)
+
+        shm = shared_memory.SharedMemory(create=True, size=np.dtype(np.int64).itemsize, name='ao_sim_write_flag')
+        shm_blocks.append(shm)
+        write_flag = np.ndarray((1), dtype=np.int64, buffer=shm.buf)
+        write_flag.fill(0)
+
+        for shm in shm_blocks:
+            print(f'Starting shared memory with name -> {shm.name}')
+
+    else:
+        arr_psf = np.zeros((save_size, p.focal_grid_len, p.focal_grid_len))
+        arr_coro_psf = np.zeros((save_size, p.focal_grid_len, p.focal_grid_len))
+
+        times = np.zeros(p.n_iter)
+        strehls = np.zeros(p.n_iter)
+        coro_total_power = np.zeros(p.n_iter)
+
+        save_iter = np.ndarray((1), dtype=np.int64)
+        write_flag = np.ndarray((1), dtype=np.int64)
+
     iter_time = 0
     chunk_iter = 0
-    for i in tqdm(range(p.n_iter)):
+    try:
+        for i in tqdm(range(p.n_iter)):
 
-        if (i % p.chunksize == 0):
-            save_achrom_atmo_phase = np.load(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy')
-            save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
+            if (i % p.chunksize == 0):
+                save_achrom_atmo_phase = np.load(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy')
+                save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
 
-        save_iter = i % p.chunksize
-        raw_achrom_atmo_phase = save_achrom_atmo_phase[save_iter,:]
-        raw_dm_act = save_dm_act[save_iter,:]
+            save_iter[0] = i % p.chunksize
+            raw_achrom_atmo_phase = save_achrom_atmo_phase[save_iter,:][0]
+            raw_dm_act = save_dm_act[save_iter,:][0]
 
-        atmos = PhaseApodizer(Field(raw_achrom_atmo_phase/p.sci_wavelength, pupil_grid))
-        tweeter.actuators = raw_dm_act
+            atmos = PhaseApodizer(Field(raw_achrom_atmo_phase/p.sci_wavelength, pupil_grid))
+            tweeter.actuators = raw_dm_act
 
-        atmo_sci_wf = atmos.forward(sci_wf)
+            atmo_sci_wf = atmos.forward(sci_wf)
 
-        if p.use_print_through:
-            atmo_sci_wf = m2_print_through.forward(atmo_sci_wf)
+            if p.use_print_through:
+                atmo_sci_wf = m2_print_through.forward(atmo_sci_wf)
 
-        wf_after_dm = tweeter.forward(atmo_sci_wf)
-        psf = prop.forward(wf_after_dm).power / sci_wf.total_power
-        wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
-        #after_coronagraph_wf = propagate_coronagraph(sci_wf, apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid)
-        coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
+            wf_after_dm = tweeter.forward(atmo_sci_wf)
+            psf = prop.forward(wf_after_dm).power
 
-        times.append(iter_time)
-        s = calc_strehl_ratio(psf, reference_psf)
-        strehls.append(s)
+            '''
+            # old way of doing it
+            wf_after_apodizer = apodizer_optics.forward(wf_after_dm)
+            coro_psf = prop.forward(lyot_coronagraph.forward(wf_after_apodizer)).power / sci_wf.total_power
+            '''
 
-        save_iter = i % p.chunksize
-        save_psf[save_iter,:,:] = psf.shaped
-        save_coro_psf[save_iter,:,:] = coro_psf.shaped
+            # propagate wavefront by interpolating the wavefront, not the apodizer
+            after_apodizer_wf = propagate_arbitrary_wavefront(wf_after_dm, apodizer_optic, apodizer_pupil_grid, output_grid = pupil_grid)
+            after_lyot_coronagraph_wf = lyot_coronagraph_optic.forward(after_apodizer_wf)
+            coro_psf = prop.forward(after_lyot_coronagraph_wf).power
+            coro_total_power[i] = after_lyot_coronagraph_wf.total_power
 
-        # if we have reached the chunksize or the last iteration, save the data
-        if ((i % p.chunksize == 0) and (i !=0)) or (i == p.n_iter-1):
-            np.save(p.data_save_folder / f'psf_{chunk_iter:04}.npy', save_psf)
-            np.save(p.data_save_folder / f'coro_psf_{chunk_iter:04}.npy', save_coro_psf)
+            write_flag = 0
+            times[i] = iter_time
+            strehls[i] = calc_strehl_ratio(psf, reference_psf)
 
-            save_psf.fill(0)
-            save_coro_psf.fill(0)
+            arr_psf[save_iter[0],:,:] = psf.shaped
+            arr_coro_psf[save_iter[0],:,:] = coro_psf.shaped
+            write_flag = 1
 
-            chunk_iter += 1
+            # if we have reached the chunksize, but not the first iteration OR the last iteration, save the data
+            if ((i+1) % p.chunksize == 0) or (i == p.n_iter-1):
 
-        np.save(p.data_save_folder / f'times.npy', np.array(times))
-        np.save(p.data_save_folder / f'strehls.npy', np.array(strehls))
+                save_psf = arr_psf
+                save_coro_psf = arr_coro_psf
 
-        iter_time += p.dt
+                if p.average_chunks:
+                    # if the last chunk, and the number of iterations is not divisible by the chunksize
+                    if (i == p.n_iter-1 and p.n_iter % p.chunksize != 0):
+                        # +1 because indexing starts at zero (i promise this is correct)
+                        save_psf = np.mean(arr_psf[:save_iter[0]+1,:,:], axis=0)
+                        save_coro_psf = np.mean(arr_coro_psf[:save_iter[0]+1,:,:], axis=0)
+                    else:
+                        save_psf = np.mean(arr_psf, axis=0)
+                        save_coro_psf = np.mean(arr_coro_psf, axis=0)
+
+                if wl_index is not None:
+                    np.save(p.data_save_folder / f'psf_{wl_index:02}_{chunk_iter:04}.npy', save_psf)
+                    np.save(p.data_save_folder / f'coro_psf_{wl_index:02}_{chunk_iter:04}.npy', save_coro_psf)
+                else:
+                    np.save(p.data_save_folder / f'psf_{chunk_iter:04}.npy', save_psf)
+                    np.save(p.data_save_folder / f'coro_psf_{chunk_iter:04}.npy', save_coro_psf)
+
+                save_psf.fill(0)
+                save_coro_psf.fill(0)
+                chunk_iter += 1
+
+            iter_time += p.dt
+
+        if wl_index is not None:
+            np.save(p.data_save_folder / f'times_{wl_index:02}.npy', times)
+            np.save(p.data_save_folder / f'strehls_{wl_index:02}.npy', strehls)
+            np.save(p.data_save_folder / f'coro_total_power_{wl_index:02}.npy', coro_total_power)
+        else:
+            np.save(p.data_save_folder / f'times.npy', times)
+            np.save(p.data_save_folder / f'strehls.npy', strehls)
+            np.save(p.data_save_folder / f'coro_total_power.npy', coro_total_power)
+
+    except KeyboardInterrupt:
+        print('Keyboard interrupt! Clearing shared memory...')
+
+    finally:
+        if p.use_shared_memory:
+            for shm in shm_blocks:
+                shm.close()
+                shm.unlink()
 
 def make_closed_loop_plots(p, framerate=24):
 
@@ -206,7 +343,7 @@ def make_closed_loop_plots(p, framerate=24):
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
     #apodizer_optics, lyot_coronagraph = make_gpi2_coronagraphs(p, pupil_grid, focal_grid)
-    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
+    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
     reference_psf = np.load(p.data_save_folder / f'reference_psf.npy')
@@ -257,18 +394,6 @@ def make_closed_loop_plots(p, framerate=24):
 
     print(f'Saving video to -> {p.video_save_folder}/{p.video_save_name}.mp4')
     fp.make_mp4_from_files(p.frame_save_folder/f'{p.frame_save_name}_%04d.png', p.video_save_folder/f'{p.video_save_name}.mp4', framerate)
-
-# if any of these things change you have to redo the modal response
-#self.aperture_len             = params['telescope']['aperture_len']
-#probe_amp_factor = 0.01 # percentage of wfs_wavelength to use as probes for DM
-#self.wfs_len                      = params['pwfs']['wfs_len']
-#self.rcond = 1e-3 # condition for solving reconstruction matrix, percentage
-#self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils']
-#self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils']
-#self.num_steps_modulation         = params['pwfs']['num_steps_modulation']
-#self.oversize_factor              = params['pwfs']['oversize_factor']
-#self.mod_lambd                    = params['pwfs']['mod_lambd']
-#self.num_modes                    = params['dm']['num_modes']
 
 def probe_modal_response(p, force_reprobe=False, force_recalc=False):
 

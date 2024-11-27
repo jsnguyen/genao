@@ -42,7 +42,7 @@ class Params():
         self.pupil_grid_len               = params['telescope']['pupil_grid_len']
         self.aperture_len                 = params['telescope']['aperture_len']
         self.focal_resolution             = params['telescope']['focal_resolution']
-        self.focal_n_lambd                = params['telescope']['focal_n_lambd']
+        self.focal_n_lambd                = params['telescope']['focal_n_lambd'] # this is a radius!
         self.supersample                  = params['telescope']['supersample']
         self.use_print_through            = params['telescope']['use_print_through']
         self.throughput                   = params['telescope']['throughput']
@@ -79,6 +79,8 @@ class Params():
         self.frame_save_name              = params['output']['frame_save_name']
         self.video_save_name              = params['output']['video_save_name']
         self.chunksize                    = params['output']['chunksize']
+        self.average_chunks               = params['output']['average_chunks']
+        self.use_shared_memory            = params['output']['use_shared_memory']
 
         self.focal_grid_len = int(self.focal_resolution * self.focal_n_lambd * 2) # times 2 b/c focal_n_lambd is radius
 
@@ -120,15 +122,13 @@ class Params():
 
         self.dead_actuators_indices = [188, 611, 1157, 1749]
 
-        self.fpm_nlambd_radius = 5.6 # 5.6 lambda/D radius for all the FPMs
+        self.fpm_lambd = 5.6 # 5.6 lambda/D DIAMETER for all the FPMs
 
         self.filters = {'Y'  : {'cut_on' : 0.95e-6, 'cut_off' : 1.12e-6},
                         'J'  : {'cut_on' : 1.10e-6, 'cut_off' : 1.36e-6},
                         'H'  : {'cut_on' : 1.50e-6, 'cut_off' : 1.80e-6},
                         'K'  : {'cut_on' : 2.00e-6, 'cut_off' : 2.40e-6},
                         'BB' : {'cut_on' : 0.95e-6, 'cut_off' : 2.40e-6}}
-
-
 
         self.filter_used = self._find_filter_used(self.sci_wavelength)
 
@@ -139,8 +139,6 @@ class Params():
             if self.filters[key]['cut_on'] <= wl <= self.filters[key]['cut_off']:
                 return key
         return None
-
-
 
     @property
     def data_save_folder(self):
@@ -196,8 +194,8 @@ class Params():
         clear_folder(self.frame_save_folder, f'{self.frame_save_name}*.png')
         clear_folder(self.video_save_folder, f'{self.video_save_name}.mp4')
 
-        print(f'Saving params to -> {self.data_save_folder / self.params_filename.with_suffix('.json')}')
-        save_object_to_json(self, self.data_save_folder / self.params_filename.with_suffix('.json'))
+        print(f'Saving params to -> {(self.data_save_folder / self.frame_save_name).with_suffix('.json')}')
+        save_object_to_json(self, (self.data_save_folder / self.frame_save_name).with_suffix('.json'))
 
 def object_to_dict(obj):
     """

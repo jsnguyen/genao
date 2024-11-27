@@ -1,4 +1,3 @@
-from multiprocessing import Pool
 from PIL import Image
 from PIL import ImageDraw
 from PIL import ImageFont
@@ -126,10 +125,16 @@ def plot_sim(args):
 def calc_strehl_ratio(psf, ref_psf):
     return psf.ravel()[np.argmax(ref_psf)] / np.max(ref_psf)
 
-def rescale_array(arr, arr_diameter, grid, fill_value=0):
-    original_grid = make_pupil_grid(arr.shape[0], diameter = arr_diameter)
+def rescale_array(arr, arr_diameter, grid, fill_value=0, method='linear'):
+
+    original_grid = make_pupil_grid(arr.shape[0], diameter=arr_diameter)
     original_grid_field = Field(arr.ravel(), original_grid)
-    interp = make_linear_interpolator(original_grid_field, original_grid, fill_value=fill_value)
+
+    if method == 'linear':
+        interp = make_linear_interpolator(original_grid_field, original_grid, fill_value=fill_value)
+    elif method == 'nearest':
+        interp = make_nearest_interpolator(original_grid_field, original_grid)
+
     return interp(grid)
 
 def square_binning(arr, bin_size):
@@ -255,21 +260,20 @@ def radial_statistics(data, annulus_width=1, mode='mean'):
 def linear_interpret_wavefront(wavefront, grid):
     return Wavefront(make_linear_interpolator(wavefront.electric_field)(grid), wavelength=wavefront.wavelength)
 
-def propagate_arbitrary_wavefront(wavefront, optic, optic_grid):
+def propagate_arbitrary_wavefront(wavefront, optic, optic_grid, output_grid=None):
     '''
     Propagate a wavefront through an optic with a different sized grid than the original wavefront, then returns the wavefront on the original grid.
     Used so that the optic itself doesn't have to be interpolated
+    If the output grid is None, then the wavefront is returned on the optic grid
+    If the output grid is specified, then reinterpolated and is returned on the output grid
     '''
     before_optic_wf = linear_interpret_wavefront(wavefront, optic_grid)
     after_optic_wf = optic.forward(before_optic_wf)
+
+    if output_grid is not None:
+        return linear_interpret_wavefront(after_optic_wf, output_grid)
+
     return after_optic_wf
-
-def propagate_coronagraph(wavefront, apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid):
-
-    after_apodizer_wf = propagate_arbitrary_wavefront(wavefront, apodizer_optic, apodizer_pupil_grid)
-    after_lyot_coronagraph_wf = propagate_arbitrary_wavefront(after_apodizer_wf, lyot_coronagraph_optic, lyot_stop_pupil_grid)
-    after_coronagraph_wf = linear_interpret_wavefront(after_lyot_coronagraph_wf, wavefront.grid)
-    return after_coronagraph_wf
 
 def get_real_diameter(shape):
     '''
@@ -284,3 +288,44 @@ def get_real_diameter(shape):
     elif shape == (5000,5000):
         diameter = 10
     return diameter
+
+def crop_image(image, target_size):
+    """
+    Crop the input image to the target size, centered in the image.
+
+    Parameters:
+        image (np.ndarray): Input image array. Can be 2D (grayscale) or 3D (color).
+        target_size (tuple): Desired output size as (height, width).
+
+    Returns:
+        np.ndarray: Cropped image array.
+    """
+    if len(image.shape) not in [2, 3]:
+        raise ValueError("Input image must be a 2D (grayscale) or 3D (color) array.")
+
+    input_height, input_width = image.shape[:2]
+    target_height, target_width = target_size
+
+    # Check if target size is larger than input size
+    if target_height > input_height or target_width > input_width:
+        raise ValueError("Target size must be less than or equal to the input image size.")
+
+    # Calculate the starting indices
+    start_y = (input_height - target_height) // 2
+    start_x = (input_width - target_width) // 2
+
+    # Handle even/odd dimensions by adjusting the start indices
+    if (input_height - target_height) % 2 != 0:
+        start_y += 1
+    if (input_width - target_width) % 2 != 0:
+        start_x += 1
+
+    # Crop the image
+    if len(image.shape) == 2:
+        # Grayscale image
+        cropped_image = image[start_y:start_y + target_height, start_x:start_x + target_width]
+    else:
+        # Color image
+        cropped_image = image[start_y:start_y + target_height, start_x:start_x + target_width, :]
+
+    return cropped_image

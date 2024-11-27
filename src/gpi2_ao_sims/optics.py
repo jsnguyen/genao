@@ -1,6 +1,4 @@
 import importlib.resources
-from pathlib import Path
-
 from multiprocessing import Pool
 
 import numpy as np
@@ -63,7 +61,7 @@ def make_wavefronts(p, pupil_grid):
     wfs_zero_mag_power = p.zero_mag_flux_density_gemini_i * (p.wfs_bandpass*1e6) * light_collecting_area
     wfs_zero_mag_photon_rate = wfs_zero_mag_power / (constants.h*constants.c/p.wfs_wavelength) # units of photons/s
     
-    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5))
+    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5)) * p.throughput
 
     #wfs_wf.total_power = 1
     sci_wf.total_power = 1
@@ -206,6 +204,7 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
 
     return pwfs_aperture
 
+'''
 def make_fpm_masks(p, focal_grid):
     # sizes in mas
     fpm_mask_sizes = {'Y': 156.2,
@@ -221,9 +220,10 @@ def make_fpm_masks(p, focal_grid):
     fpms = {}
     for key in fpm_mask_sizes.keys():
         lamb = central_wavelengths[key]
-        fpms[key] = 1-make_circular_aperture(p.focal_n_lambd * lamb/p.telescope_diameter)(focal_grid)
+        fpms[key] = 1-make_circular_aperture(p.fpm_lambd*lamb/p.telescope_diameter)(focal_grid)
 
     return fpms
+'''
 
 def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     '''
@@ -242,11 +242,8 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
     lyot_stop = rescale_array(lyot_stop_large, assumed_diameter, pupil_grid)
 
-    # fpm is wavelength dependent, so make coronagraph based on wavelength
-    fpms = make_fpm_masks(p, focal_grid)
-    fpm = fpms[p.filter_used]
-
-    #fpm = 1-make_circular_aperture(2*p.fpm_nlambd_radius*p.sci_lambd)(focal_grid)
+    # while the mask is a fixed size in real life the PSF size changes with wavelength, therefore, the diameter that the PSF sees changes with wavelength
+    fpm = 1-make_circular_aperture(p.fpm_lambd*p.sci_lambd)(focal_grid)
     
     lyot_coronagraph = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
 
@@ -261,21 +258,28 @@ def make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid):
     apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(p.apodizer_filename)
     apodizer_large = fits.getdata(apodizer_filename).astype(np.int64)
 
-    apodizer_pupil_grid = make_pupil_grid(apodizer_large.shape, diameter=get_real_diameter(apodizer_large.shape))
-    apodizer_optics = Apodizer(apodizer_large.ravel())
+    apodizer_diameter = get_real_diameter(apodizer_large.shape)
+    apodizer_pupil_grid = make_pupil_grid(apodizer_large.shape, diameter=apodizer_diameter)
+
+    apodizer_optic = Apodizer(apodizer_large.ravel())
 
     lyot_stop_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.lyot_stops').joinpath(p.lyot_stop_filename)
     lyot_stop_large = fits.getdata(lyot_stop_filename).astype(np.float64)
 
-    lyot_stop_pupil_grid = make_pupil_grid(lyot_stop_large.shape, diameter=get_real_diameter(lyot_stop_large.shape))
+    # linearly interpolate the lyot stop here. this is probably okay since the lyot stop is not as complex as the binarized apodizer
+    # some issues around the edges since we're linearly interpolating not everything is 1s and 0s
+    lyot_stop_diameter = get_real_diameter(lyot_stop_large.shape)
+    lyot_stop = rescale_array(lyot_stop_large, lyot_stop_diameter, pupil_grid) 
 
-    # fpm is wavelength dependent, so make coronagraph based on wavelength
-    fpms = make_fpm_masks(p, focal_grid)
-    fpm = fpms[p.filter_used]
+    #lyot_stop_pupil_grid = make_pupil_grid(lyot_stop_large.shape, diameter=lyot_stop_diameter)
 
-    lyot_coronagraph_optics = LyotCoronagraph(pupil_grid, fpm, lyot_stop_large.ravel(), focal_plane_mask_grid=focal_grid)
+    # while the mask is a fixed size in real life the PSF size changes with wavelength, therefore, the diameter that the PSF sees changes with wavelength
+    fpm = 1-make_circular_aperture(p.fpm_lambd*p.sci_lambd)(focal_grid)
+
+    lyot_coronagraph_optic = LyotCoronagraph(pupil_grid, fpm, lyot_stop, focal_plane_mask_grid=focal_grid)
     
-    return apodizer_optics, apodizer_pupil_grid, lyot_coronagraph_optics, lyot_stop_pupil_grid
+    #return apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic, lyot_stop_pupil_grid
+    return apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic
 
 def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     old_coronagraph_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.old').joinpath(f'GPI-FFT-GRAY-5.2.fits')
@@ -303,11 +307,8 @@ def make_atmosphere(p):
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
 
-    # need to rescale r0
-    if p.atmo_model== 'standard':
-        layers = make_standard_atmospheric_layers(pupil_grid)
-    elif p.atmo_model=='keck':
-        layers = make_keck_atmospheric_layers_updated(pupil_grid, p.r0)
+    if p.atmo_model=='keck':
+        layers = make_keck_atmospheric_layers_updated(p, pupil_grid, p.r0)
     elif p.atmo_model=='simple':
         heights = [0, 4000, 10000]
         r0 = 0.15
@@ -326,10 +327,13 @@ def make_atmosphere(p):
 
     return atmos
 
-def make_keck_atmospheric_layers_updated(input_grid, r0):
+def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     '''Creates a multi-layer atmosphere for Keck Observatory.
 
     The atmospheric parameters are based off of [Keck AO note 303]_.
+
+    Modified from original HCIpy version to do random wind directions and use a numpy generator object.
+    This generator object should be different from the HCIpy generator (i think).
 
     .. [Keck AO note 303] https://www2.keck.hawaii.edu/optics/kpao/files/KAON/KAON303.pdf
 
@@ -347,9 +351,11 @@ def make_keck_atmospheric_layers_updated(input_grid, r0):
     speeds = np.array([6.7, 13.9, 20.8, 29.0, 29.0, 29.0, 29.0])
     outer_scales = np.array([20, 20, 20, 20, 20, 20, 20])
 
+    angle_generator = np.random.default_rng(seed=p.seed)
+
     velocities = []
     for el in speeds:
-        angle = np.random.uniform(0, 2 * np.pi)
+        angle = angle_generator.uniform(0, 2 * np.pi)
         velocities.append(el * np.array([np.cos(angle), np.sin(angle)]))
 
     integrated_cn_squared = Cn_squared_from_fried_parameter(r0, wavelength=500e-9)
@@ -357,6 +363,6 @@ def make_keck_atmospheric_layers_updated(input_grid, r0):
 
     layers = []
     for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
-        layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, 2))
+        layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2))
 
     return layers

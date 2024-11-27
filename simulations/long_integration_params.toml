@@ -9,14 +9,14 @@ focal_resolution = 8 # the focal plane resolution
 focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # of lambda/D 
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
 use_print_through = true
-throughput = 0.3 # estimate...
+throughput = 1.0 # estimate...
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
 [loop]
 freq = 2000 # Hz
 start_delay = 0.0 # sec
-total_time = 0.05 # sec
+total_time = 30.0 # sec
 leakage = 0.0 # fraction less than 1
 gain = 0.5 # fraction less than 1
 #latency = 1e-3 # 2 times the loop freq
@@ -26,7 +26,7 @@ latency = 400e-6 # sec
 probe_amp_factor = 0.1 # percentage of wfs_wavelength to use as probes for DM
 
 [reconstruction]
-rcond = 0.1 # condition for solving reconstruction matrix, percentage
+rcond = 0.5 # condition for solving reconstruction matrix, percentage
 reconstruction_method = 'full_frame'
 
 [pwfs]
@@ -51,6 +51,8 @@ use_gpi_dead_actuators = false # not implemented yet...
 [coronagraph]
 apodizer_filename = 'GPI2_JHK_H_A_broadband_without_grid_and_fiducials.fits'
 lyot_stop_filename = 'GPI2_LS_broadband.fits'
+#apodizer_filename = 'GPI2_H_K1_owa12_symmetrized_dual_without_grid_and_fiducials.fits'
+#lyot_stop_filename = 'GPI2_symmetrized_dual.fits'
 
 [atmosphere]
 seed = 10
@@ -65,3 +67,5 @@ frame_save_folder = "sim"
 frame_save_name   = "sim"
 video_save_name   = "sim"
 chunksize = 4096
+average_chunks = true
+use_shared_memory = true

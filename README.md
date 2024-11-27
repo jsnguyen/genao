@@ -6,6 +6,8 @@ In its current state, it's an "idealized" system with no optical errors or highe
 
 ## Installation
 
+Needs `python 3.13` at least!
+
 ``` bash
 git clone https://github.com/jsnguyen/gpi2_ao_sims.git
 pip install gpi2_ao_sims/
