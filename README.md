@@ -10,8 +10,10 @@ Needs `python 3.13` at least!
 
 ``` bash
 git clone https://github.com/jsnguyen/gpi2_ao_sims.git
-pip install gpi2_ao_sims/
+pip install -e gpi2_ao_sims/
 ```
+
+Make sure you do `-e` for editable packages!
 
 You will also need this package that I made for plotting quickly:
 
