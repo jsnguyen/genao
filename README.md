@@ -1,6 +1,6 @@
 # GPI2 AO Sims
 
-This repository contains all of the GPI 2.0 adaptive optics simulations used to test performance of the system. The main optics package used is `hcipy`. Some information was taken from `gpipsfs` and other GPI repositories. Most of the hardcoded values were obtained from the GPI wiki, the Gemini website, or private communications with team members.
+This repository contains all of the GPI 2.0 adaptive optics simulations used to test performance of the system. The main optics package used is [`hcipy`](https://hcipy.org/). Some information was taken from [`gpipsfs`](https://github.com/geminiplanetimager/gpipsfs) and other GPI repositories. Most of the hardcoded values were obtained from the GPI wiki, the Gemini website, or private communications with team members.
 
 In its current state, it's an "idealized" system with no optical errors or higher order effects. The control loops still need to be tuned, and the integrator is a very simple one.
 
