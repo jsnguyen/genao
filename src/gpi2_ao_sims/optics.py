@@ -12,6 +12,14 @@ from gpi2_ao_sims.helper_funcs import *
 from gpi2_ao_sims.kl_modes import *
 
 def make_gemini_aperture():
+    '''Creates the Gemini North aperture with spiders.
+
+    Lots of these numbers are from gpipsfs, however these were cross checked against an actual pupil image from Gemini North.
+
+    Returns:
+        A field generator function that takes in a grid and returns the aperture function on that grid.
+    
+    '''
     primary_diameter = 7.701  # meter
     secondary_diameter = 1.2968
     spider_width = 0.01 # meter
@@ -36,6 +44,25 @@ def make_gemini_aperture():
     return func
 
 def make_grids(p):
+    '''Makes all the grids and propagator needed for the simulation.
+
+    Most of these numbers should be configurable through the parameters file.
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+
+    Returns:
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+        pwfs_grid: Grid
+            The grid for the pyramid wavefront sensor pupil plane.
+        focal_grid: Grid
+            The grid for the focal plane.
+        prop: FraunhoferPropagator
+            The propagator for the simulation.
+    '''
+
     # probably revisit these numbers at some point?
     #pupil_grid = make_pupil_grid(p.aperture_len, diameter=p.pupil_grid_diameter)
     pupil_grid = make_pupil_grid(p.pupil_grid_len, diameter=p.telescope_diameter*p.oversize_factor)
@@ -48,6 +75,32 @@ def make_grids(p):
     return pupil_grid, pwfs_grid, focal_grid, prop
 
 def make_wavefronts(p, pupil_grid):
+    '''Creates all the wavefronts for the simulation
+    
+    The science wavefront is normalized to 1 total power so that you can simply rescale it later.
+    
+    To change the magnitude of the guide star, change the i_mag parameter in the parameters file which will affect the wfs_wf total power. Relevant parameters include the wfs_bandpass, throughput, and zero_mag_flux_density_gemini_i.
+
+    Zero mag flux density is taken from here: https://www.gemini.edu/observing/resources/magnitudes-and-fluxes
+
+    There's an implementation here for the emgain, but it's commented out since we probably want to change the emgain in the detector model instead.
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+
+    Returns:
+        telescope_aperture: Field
+            The supersampled telescope aperture function on the pupil grid.
+        wfs_wf: Wavefront
+            The wavefront object for the wavefront sensor.
+        sci_wf: Wavefront
+            The wavefront object for the science camera.
+    
+
+    '''
     telescope_aperture = evaluate_supersampled(make_gemini_aperture(), pupil_grid, p.supersample)
 
     wfs_wf = Wavefront(telescope_aperture, p.wfs_wavelength)
@@ -69,6 +122,35 @@ def make_wavefronts(p, pupil_grid):
     return telescope_aperture, wfs_wf, sci_wf
 
 def make_gpi2_optics(p, pupil_grid, pwfs_grid):
+    '''Makes the woofer and tweeter DMs, pyramid wavefront sensor, and camera for the simulation. This is also where the modal basis is created if it doesn't already exist.
+
+    The tweeter is not currently implemented here and is commented out. Also, the dead actuators are not implemented yet, but should be implemented here eventually.
+
+    Can add more modal bases to this function if needed.
+
+    Currently uses Gaussian influence functions, but there should be data on the actual influence functions for GPI somewhere.
+
+    The detector model is here in the NoisyDetector or NoiselessDetector class. The dark current is added here, but the photon noise and EMCCD noise can be added later. EMCCD noise is not implemented yet! The EMCCD noise model in HCIpy didn't seem to work properly from my testing, but I might have been using it wrong, definitely needs more experimentation.
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+        pwfs_grid: Grid
+            The grid for the pyramid wavefront sensor pupil plane.
+
+    Returns:
+        woofer: DeformableMirror
+            The woofer deformable mirror object.
+        tweeter: DeformableMirror
+            The tweeter deformable mirror object.
+        pyramid: PyramidWavefrontSensorOptics
+            The pyramid wavefront sensor optics object.
+        camera: NoisyDetector or NoiselessDetector
+            The camera object for the pyramid wavefront sensor.
+    
+    '''
 
     if p.modal_basis_filename.exists():
         dm_modes = np.load(p.modal_basis_filename)
@@ -121,7 +203,7 @@ def make_gpi2_optics(p, pupil_grid, pwfs_grid):
         else:
             ValueError('Only zernike, disk, kl, mixed, and zonal modal bases are supported')
 
-        dm_modes = [mode / np.ptp(mode) for mode in dm_modes]
+        dm_modes = [mode / np.ptp(mode) for mode in dm_modes] # renormalize the amplitude of the modes to be between 0 and 1
         save_arr(p.modal_basis_filename, dm_modes)
         
         shaped_modes = np.array([mode.shaped for mode in dm_modes])
@@ -152,6 +234,25 @@ def make_gpi2_optics(p, pupil_grid, pwfs_grid):
     return woofer, tweeter, pyramid, camera
 
 def make_gpi2_print_through(pupil_grid, wavelength):
+    '''Creates the M2 print-through from an fits file of an actual measurement of the print-through on the secondary mirror.
+
+    The .fits file gives the phase of the print-through at 2.2 microns, so it is scaled to the wavelength of interest here. The phase will be different for the science wavefront and the wavefront sensor wavefront since they are different wavelengths!
+
+    Some shifting and zooming was required to get the print-through to line up correctly with the pupil.
+
+    The print through only applies a phase to the incoming light, so it is implemented as a PhaseApodizer.
+
+    Args:
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+        wavelength: float
+            The wavelength at which to scale the print-through phase.
+
+    Returns:
+        m2_print_through: PhaseApodizer
+            The M2 print-through phase apodizer object.
+    
+    '''
     m2_print_through_filename = importlib.resources.files('gpi2_ao_sims.gemini_north_data').joinpath('M2_print-through_phase.fits') # from gemini
     measured_wavelength = 2.2e-6 # measured wavelength for print through is at 2.2 microns
 
@@ -190,6 +291,23 @@ def make_gpi2_print_through(pupil_grid, wavelength):
     return m2_print_through
 
 def make_pyramid_pupil_mask(p, pwfs_grid):
+    '''Creates the pyramid wavefront sensor pupil mask, the one with the 4 pupils
+
+    Note that GPI 2.0 has a strange PWFS pupil setup such that the 4 pupils are very small on the sensor. There's a lot of unused space on the PWFS images. If I understand correctly, this is because we are using a very expensive pyramid from NFIRAIOS but the angles and geometry of the system did not allow us to use more of the wavefront sensor detector area.
+
+    Can play with the sizing here to include more of the edges of the pupils. There is light outside of the four pupils that gets reflected, just not much of it.
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+        pwfs_grid: Grid
+            The grid for the pyramid wavefront sensor pupil plane.
+
+    Returns:
+        pwfs_aperture: ndarray
+            The pyramid wavefront sensor pupil mask array as a boolean mask.
+
+    '''
 
     gen_1 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(p.pwfs_grid_diameter/4,p.pwfs_grid_diameter/4))
     gen_2 = make_circular_aperture(p.pupil_mask_oversize_factor*(p.diameter_of_pwfs_pupils/2)/4, center=(-p.pwfs_grid_diameter/4,p.pwfs_grid_diameter/4))
@@ -205,6 +323,7 @@ def make_pyramid_pupil_mask(p, pwfs_grid):
     return pwfs_aperture
 
 '''
+# this doesnt work?
 def make_fpm_masks(p, focal_grid):
     # sizes in mas
     fpm_mask_sizes = {'Y': 156.2,
@@ -226,9 +345,25 @@ def make_fpm_masks(p, focal_grid):
 '''
 
 def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
-    '''
+    ''' Makes the apodizer and lyot coronagraph for the simulation.
+
     This version rescales the coronagraphs to fit the simulation pupil grid.
+
     This version is probably not totally correct.
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+        focal_grid: Grid
+            The grid for the focal plane.
+
+    Returns:
+        apodizer_optics: Apodizer
+            The apodizer optics object.
+        lyot_coronagraph: LyotCoronagraph
+            The lyot coronagraph optics object.
     '''
 
     assumed_diameter = 8 # assume diameter of the image in the files
@@ -250,9 +385,24 @@ def make_gpi2_coronagraphs(p, pupil_grid, focal_grid):
     return apodizer_optics, lyot_coronagraph
 
 def make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid):
-    '''
+    ''' Makes the apodizer and lyot coronagraph for the simulation.
+
     This version does not rescale the coronagraphs at all and interpolates the wavefront instead of rescaling the coronagraphs
     This one is probably "more correct", but slower
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+        pupil_grid: Grid
+            The grid for the telescope pupil plane.
+        focal_grid: Grid
+            The grid for the focal plane.
+
+    Returns:
+        apodizer_optics: Apodizer
+            The apodizer optics object.
+        lyot_coronagraph: LyotCoronagraph
+            The lyot coronagraph optics object.
     '''
 
     apodizer_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.apodizers').joinpath(p.apodizer_filename)
@@ -282,6 +432,17 @@ def make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid):
     return apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic
 
 def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
+    ''' Makes the original GPI coronagraphs for comparison.
+
+    This might be broken? Needs testing. Hard to compare...
+
+    Returns:
+        old_apodizer_optics: Apodizer
+            The apodizer optics object.
+        old_lyot_coronagraph: LyotCoronagraph
+            The lyot coronagraph optics object.
+    '''
+
     old_coronagraph_filename = importlib.resources.files('gpi2_ao_sims.coronagraphs.old').joinpath(f'GPI-FFT-GRAY-5.2.fits')
     old_coronagraph_data = fits.getdata(old_coronagraph_filename).astype(np.float64)
     
@@ -304,6 +465,18 @@ def make_original_gpi_coronagraphs(p, pupil_grid, focal_grid):
     return old_apodizer_optics, old_lyot_coronagraph
 
 def make_atmosphere(p):
+    '''Creates the atmosphere model for the simulation.
+
+    Can use scintillation if you want to, but I found that it doesn't make a huge difference for the AO performance. (Should definitely sanity check this though).
+
+    Args:
+        p: Parameters
+            The parameters object containing all the simulation parameters.
+
+    Returns:
+        atmos: MultiLayerAtmosphere
+            Standard multi-layer atmosphere object.
+    '''
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
 
@@ -322,9 +495,6 @@ def make_atmosphere(p):
         layers = []
         for h, wv, cn in zip(heights, wind_vector, integrated_cn_squared):
             layers.append(InfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h))
-    elif p.atmo_model=='keck_bad':
-        layers = make_keck_atmosphere_bad_seed(p, pupil_grid, p.r0, p.seed)
-
 
     atmos = MultiLayerAtmosphere(layers, scintillation=p.scintillation)
 
@@ -332,11 +502,13 @@ def make_atmosphere(p):
 
 def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     '''Creates a multi-layer atmosphere for Keck Observatory.
-
-    The atmospheric parameters are based off of [Keck AO note 303]_.
+    
+    *** There was a bug in the original HCIpy implementation of this, this is the updated version! ***
 
     Modified from original HCIpy version to do random wind directions and use a numpy generator object.
     This generator object should be different from the HCIpy generator (i think).
+
+    The atmospheric parameters are based off of [Keck AO note 303]_.
 
     .. [Keck AO note 303] https://www2.keck.hawaii.edu/optics/kpao/files/KAON/KAON303.pdf
 
@@ -367,49 +539,5 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     layers = []
     for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
         layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2))
-
-    return layers
-
-def make_keck_atmosphere_bad_seed(p, input_grid, r0, seed):
-    '''Creates a multi-layer atmosphere for Keck Observatory.
-
-    The atmospheric parameters are based off of [Keck AO note 303]_.
-
-    Modified from original HCIpy version to do random wind directions and use a numpy generator object.
-    This generator object should be different from the HCIpy generator (i think).
-
-    ***************************
-    FOR DEBUGGING PURPOSES ONLY
-    ***************************
-
-    .. [Keck AO note 303] https://www2.keck.hawaii.edu/optics/kpao/files/KAON/KAON303.pdf
-
-    Parameters
-    ----------
-    input_grid : Grid
-        The input grid of the atmospheric layers.
-
-    Returns
-    -------
-    list
-        A list of turbulence layers.
-    '''
-    heights = np.array([0, 2100, 4100, 6500, 9000, 12000, 14800])
-    speeds = np.array([6.7, 13.9, 20.8, 29.0, 29.0, 29.0, 29.0])
-    outer_scales = np.array([20, 20, 20, 20, 20, 20, 20])
-
-    angle_generator = np.random.default_rng(seed=p.seed)
-
-    velocities = []
-    for el in speeds:
-        angle = angle_generator.uniform(0, 2 * np.pi)
-        velocities.append(el * np.array([np.cos(angle), np.sin(angle)]))
-
-    integrated_cn_squared = Cn_squared_from_fried_parameter(r0, wavelength=500e-9)
-    Cn_squared = np.array([0.369, 0.219, 0.127, 0.101, 0.046, 0.111, 0.027]) * integrated_cn_squared
-
-    layers = []
-    for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
-        layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, seed=seed))
 
     return layers
