@@ -10,8 +10,21 @@ from gpi2_ao_sims.optics import *
 from gpi2_ao_sims.helper_funcs import *
 
 def closed_loop(p):
+    ''' Run a closed loop AO simulation.
+
+    This is the main function for running the simulation. It generates all the relevant optics and grids, configures the camera, pyramid wavefront sensor, and atmosphere, then runs the closed loop simulation.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+
+    Returns:
+        None
+    '''
 
     p.make_data_folders()
+
+
+    # make grid, wavefront, optics, masks, and print through
 
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
@@ -26,12 +39,14 @@ def closed_loop(p):
     for el in pyramid_wf:
         camera.integrate(el, p.dt/p.num_steps_modulation)
 
+    # need reference image to calculate slopes
     reference_wfs_image = camera.read_out()
     if p.camera_binning > 1:
         reference_wfs_image = bin_field(reference_wfs_image, pwfs_grid, p.camera_binning)
     if p.add_noise:
         reference_wfs_image = make_emccd_noise(reference_wfs_image, p.emccd_read_noise, p.emgain)
 
+    # need reference for reference slopes or using the wfs image directly
     if p.reconstruction_method == 'full_frame':
         reference = reference_wfs_image 
     elif p.reconstruction_method == 'slopes':
@@ -39,17 +54,22 @@ def closed_loop(p):
 
     save_arr(p.data_save_folder / f'reference_wfs_image.npy', reference_wfs_image)
 
+    # assumes that the reconstruction matrix has already been calculated
+    # generate it using probe_modal_response if needed
     reconstruction_matrix = np.load(p.reconstruction_matrix_filename)
 
+    # makes atmosphere model based on parameters
     print(f'Using {p.atmo_model} atmosphere model...')
     atmos = make_atmosphere(p)
 
     print('Running closed loop simulation!')
 
+    # save in chunks to avoid using too much memory
     save_size = p.chunksize
     if p.chunksize > p.n_iter:
         save_size = p.n_iter
 
+    # make shared memory blocks if needed
     if p.use_shared_memory:
 
         shapes = [(save_size, p.pupil_grid_len*p.pupil_grid_len),
@@ -85,6 +105,8 @@ def closed_loop(p):
         for shm in shm_blocks:
             print(f'Starting shared memory with name -> {shm.name}')
 
+    # otherwise just use normal numpy arrays
+
     else:
         save_iter = np.ndarray((1), dtype=np.int64)
         save_atmo_phase = np.zeros((save_size, p.pupil_grid_len*p.pupil_grid_len))
@@ -93,7 +115,15 @@ def closed_loop(p):
         write_flag = np.ndarray((1), dtype=np.int64)
 
     try:
+
+        #
+        # MAIN CLOSED LOOP
         # this loop only has wfs images, no science images
+        #
+
+        # atmosphere -> telescope aperture -> print through -> tweeter -> pyramid -> camera
+        # woofer not implemented yet!
+
         iter_time = 0
         chunk_iter = 0
         for i in tqdm(range(p.n_iter)):
@@ -106,9 +136,12 @@ def closed_loop(p):
             dm_wf = tweeter.forward(atmo_wfs_wf)
             pyramid_wf = pyramid.forward(dm_wf)
 
+            # make sure to integrate over the modulation steps
             for el in pyramid_wf:
                 camera.integrate(el, p.dt/p.num_steps_modulation)
 
+            # add camera effects after readout here
+            # not best implementation could be improved
             wfs_image = camera.read_out()
             if p.camera_binning > 1:
                 wfs_image = bin_field(wfs_image, pwfs_grid, p.camera_binning)
@@ -116,22 +149,28 @@ def closed_loop(p):
                 wfs_image = make_emccd_noise(wfs_image, p.emccd_read_noise, p.emgain)
 
             if p.reconstruction_method == 'full_frame':
+            # just use differences between frames to get the state that we want to reconstruct
                 diff = wfs_image - reference
                 diff = diff[pyramid_pupil_mask > 0]
                 state = diff
 
             elif p.reconstruction_method == 'slopes':
+            # calculate slopes and subtract reference slopes to get the state
                 slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask) - reference
                 slopes = slopes.ravel()
                 state = slopes
 
             if not (iter_time < p.start_delay):
-                tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state)
+                tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state) # use the current state to update the DM
 
+            # evolve atmosphere to the next time step
             iter_time += p.latency
             atmos.evolve_until(iter_time)
-            atmo_phase = atmos.phase_for(1) # phase for 1 gives an achromatic phase screen
+            atmo_phase = atmos.phase_for(1) # get the current phase for saving, phase_for(1) gives an achromatic phase screen, make phase chromatic later in analysis if needed
 
+            # save data to shared memory or numpy arrays
+            # write_flag looks weird to work with shared memory
+            # write_flag is used to indicate when data is ready to be read
             write_flag[0] = 0
             save_iter[0] = i % p.chunksize # an array so that we can save the iteration number in shared memory
             save_atmo_phase[save_iter[0],:] = atmo_phase
@@ -155,6 +194,7 @@ def closed_loop(p):
             atmos.evolve_until(iter_time)
 
     except KeyboardInterrupt:
+        # handle keyboard interrupts just in case
         print('Keyboard interrupt!')
         sys.exit(0)
 
@@ -166,12 +206,24 @@ def closed_loop(p):
                 shm.unlink()
 
 def generate_science_data(p):
+    ''' Generate science images after the closed loop simulation.
+
+    This function generates science images using the saved atmosphere phases and DM commands from the closed loop simulation. It can handle both monochromatic and chromatic simulations based on the parameters set in the Params object. If its monochromatic, it generates science images at a single wavelength. If chromatic, it generates images at multiple wavelengths specified in the Params object.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+
+    Returns:
+        None
+
+    '''
 
     if p.chromatic and p.sci_wls is not None:
         print('Generating chromatic science data...')
         print(f'{len(p.sci_wls)} wavelengths to simulate...')
 
         np.save(p.data_save_folder / 'sci_wls.npy', p.sci_wls)
+        # loop over all the science wavelengths that we want to simulate
         for i,wl in enumerate(p.sci_wls):
             p.sci_wavelength = wl
             generate_science_data_monochromatic(p, wl_index=i)
@@ -184,9 +236,24 @@ def generate_science_data(p):
         generate_science_data_monochromatic(p)
 
 def generate_science_data_monochromatic(p, wl_index=None):
+    ''' Generate science images at a single wavelength using saved atmosphere phases and DM commands.
+
+    Only need the atmosphere phase and DM states from the closed loop simulation to generate science images.
+
+    Shouldn't need to use this function directly, use generate_science_data instead.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+        wl_index: Optional index of the wavelength being simulated, used for saving files.
+
+    Returns:
+        None
+
+    '''
 
     print(f'Generating science data at sci_wavelength = {p.sci_wavelength*1e6:.3f} um')
 
+    # generate all the needed grids, wavefronts, optics, and the coronagraph and print through
     pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
     telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
     woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
@@ -194,6 +261,7 @@ def generate_science_data_monochromatic(p, wl_index=None):
     apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
     m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
 
+    # just use the unperturbed science wavefront to get the reference PSF
     reference_psf = prop.forward(sci_wf).power
 
     if wl_index is not None:
@@ -207,6 +275,7 @@ def generate_science_data_monochromatic(p, wl_index=None):
     if p.chunksize > p.n_iter:
         save_size = p.n_iter
 
+    # make shared memory blocks if needed
     if p.use_shared_memory:
 
         shapes = [(save_size, p.focal_grid_len, p.focal_grid_len),
@@ -250,6 +319,7 @@ def generate_science_data_monochromatic(p, wl_index=None):
         for shm in shm_blocks:
             print(f'Starting shared memory with name -> {shm.name}')
 
+    # otherwise just use normal numpy arrays
     else:
         arr_psf = np.zeros((save_size, p.focal_grid_len, p.focal_grid_len))
         arr_coro_psf = np.zeros((save_size, p.focal_grid_len, p.focal_grid_len))
@@ -264,8 +334,11 @@ def generate_science_data_monochromatic(p, wl_index=None):
     iter_time = 0
     chunk_iter = 0
     try:
+        # need to loop over all the iterations of the closed loop sim
+        # atmosphere -> telescope aperture -> print through -> tweeter -> coronagraph -> science camera
         for i in tqdm(range(p.n_iter)):
 
+            # save chunks of data at a time to avoid using too much memory and to be more efficient with I/O
             if (i % p.chunksize == 0):
                 save_achrom_atmo_phase = np.load(p.data_save_folder / f'atmo_phase_{chunk_iter:04}.npy')
                 save_dm_act = np.load(p.data_save_folder / f'dm_act_{chunk_iter:04}.npy')
@@ -291,10 +364,12 @@ def generate_science_data_monochromatic(p, wl_index=None):
             coro_psf = prop.forward(after_lyot_coronagraph_wf).power
             coro_total_power[i] = after_lyot_coronagraph_wf.total_power
 
+            # save other stats like strehl ratio and time
             write_flag = 0
             times[i] = iter_time
             strehls[i] = calc_strehl_ratio(psf, reference_psf)
 
+            # save non-coro psf and coronagraph psf
             arr_psf[save_iter[0],:,:] = psf.shaped
             arr_coro_psf[save_iter[0],:,:] = coro_psf.shaped
             write_flag = 1
@@ -315,6 +390,7 @@ def generate_science_data_monochromatic(p, wl_index=None):
                         save_psf = np.mean(arr_psf, axis=0)
                         save_coro_psf = np.mean(arr_coro_psf, axis=0)
 
+                # save separate wavelength files if chromatic
                 if wl_index is not None:
                     np.save(p.data_save_folder / f'psf_{wl_index:02}_{chunk_iter:04}.npy', save_psf)
                     np.save(p.data_save_folder / f'coro_psf_{wl_index:02}_{chunk_iter:04}.npy', save_coro_psf)
@@ -349,6 +425,17 @@ def generate_science_data_monochromatic(p, wl_index=None):
                 shm.unlink()
 
 def make_closed_loop_plots(p, **kwargs):
+    ''' Make plots and videos of the closed loop simulation for chromatic or monochromatic simulations.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+        **kwargs: Additional keyword arguments to pass to the plotting function.
+
+    Returns:
+        None
+    
+    '''
+
     if p.chromatic and p.sci_wls is not None:
         print('Making closed loop plots for all wavelengths...')
         print(f'{len(p.sci_wls)} wavelengths to plot...')
@@ -365,6 +452,18 @@ def make_closed_loop_plots(p, **kwargs):
         make_closed_loop_plots_monochromatic(p, **kwargs)
 
 def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
+    ''' Uses the saved data from the closed loop and science image generation to make plots and videos.
+
+    Shouldn't need to use this function directly, use make_closed_loop_plots instead.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+        wl_index: Optional index of the wavelength being simulated, used for saving files.
+        framerate: Framerate for the output video.
+
+    Returns:
+        None
+    '''
 
     reference_psf_name = 'reference_psf'
     dm_act_name = 'dm_act'
@@ -432,6 +531,7 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
 
         iter_time += p.dt
 
+    # multiprocessing to make plots faster
     with Pool() as pool:
         res = tqdm(pool.imap(fast_plot_sim, args), total=len(args))
         tuple(res)
@@ -440,6 +540,21 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
     fp.make_mp4_from_files(p.frame_save_folder/f'{frame_save_name}_%04d.png', p.video_save_folder/f'{video_save_name}.mp4', framerate)
 
 def probe_modal_response(p, force_reprobe=False, force_recalc=False):
+    ''' Probes the modal response of the pyramid wavefront sensor to build the response matrix and calculate the reconstruction matrix, saves to files with a long name that encodes the information of the simulation parameters.
+
+    Generating the modal response can take a long time, so be wary of this.
+
+    If in doubt, generate a new modal response for your simulation parameters. Sometimes the reconstruction matrix can be the source of the problems since parameters can change and affect the reconstruction.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+        force_reprobe: If True, will reprobe the modal response even if the response matrix file already exists.
+        force_recalc: If True, will recalculate the reconstruction matrix
+
+    Returns:
+        None
+    
+    '''
 
     if not p.response_matrix_filename.exists() and not force_reprobe:
         print('Probing modal response...')
@@ -505,6 +620,18 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
         return
 
 def calc_reconstruction_matrix(p, response_matrix):
+    ''' Calculate the reconstruction matrix from the response matrix using Tikhonov regularization.
+
+    Saves the reconstruction matrix to a file with a long name that encodes the information of the simulation parameters.
+
+    Args:
+        p: Params object containing all the simulation parameters.
+        response_matrix: The response matrix to use for calculating the reconstruction matrix.
+
+    Returns:
+        None
+    
+    '''
     print('Calculating reconstruction matrix...')
     print(f'rcond = {p.rcond}')
 
