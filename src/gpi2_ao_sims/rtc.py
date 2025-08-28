@@ -452,7 +452,7 @@ def make_closed_loop_plots(p, **kwargs):
         make_closed_loop_plots_monochromatic(p, **kwargs)
 
 def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
-    ''' Uses the saved data from the closed loop and science image generation to make plots and videos.
+    ''' Loads the saved data from the closed loop and science image generation to make plots and videos.
 
     Shouldn't need to use this function directly, use make_closed_loop_plots instead.
 
