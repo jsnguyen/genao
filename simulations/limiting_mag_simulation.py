@@ -1,3 +1,9 @@
+'''
+Script for running a series of closed-loop AO simulations with varying guide star magnitudes to determine the limiting magnitude for effective AO correction.
+
+This never worked properly unfortunately...
+'''
+
 import numpy as np
 
 from gpi2_ao_sims.rtc import *

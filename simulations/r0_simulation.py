@@ -1,3 +1,10 @@
+'''
+Script for running a series of closed-loop AO simulations with varying Fried parameter (r0) values
+
+Used this just for fun to see how r0 affects the AO performance.
+
+'''
+
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 

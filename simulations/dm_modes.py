@@ -1,3 +1,6 @@
+'''
+Script for generating and saving DM modes to be used in simulations. This is used as a check to make sure we're generating the modes correctly.
+'''
 
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params

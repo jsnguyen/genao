@@ -1,3 +1,9 @@
+'''
+Script for running a series of closed-loop AO simulations with varying regularization condition (rcond) values to see how they affect AO reconstruction
+
+Also just for fun to see how rcond affects the AO performance.
+
+'''
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 

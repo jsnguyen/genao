@@ -4,12 +4,12 @@ from tqdm import tqdm
 
 from hcipy import *
 
-"""
+'''
 Most of this module was adapted from a git repo I found online. I unfortunately cannot find the original module, but this code is not mine. I have made some modifications to it, but most of it is the same as the original. Down the line if gpi2_ao_sims is made public we will need to track down the original source and give proper credit.
-"""
+'''
 
 def R_nm_Jacobi(n, m, rho):
-    """
+    '''
     Computes the Radial Zernike polynomial R_nm using a faster Jacobi-based method.
     
     The relationship is:
@@ -28,7 +28,7 @@ def R_nm_Jacobi(n, m, rho):
     -------
     np.ndarray
         Evaluated radial Zernike polynomial.
-    """
+    '''
     n, m = np.abs(n), np.abs(m)
     m_m = (n - m) // 2
     x = 1.0 - 2 * rho ** 2
@@ -36,7 +36,7 @@ def R_nm_Jacobi(n, m, rho):
 
 
 def Jacobi(x, n, alfa, beta):
-    """
+    '''
     Evaluates the Jacobi polynomial J_{n}^{alfa, beta}(x) using a 3-term recurrence relation.
 
     Parameters
@@ -54,7 +54,7 @@ def Jacobi(x, n, alfa, beta):
     -------
     np.ndarray
         Evaluated Jacobi polynomial.
-    """
+    '''
     J0 = np.ones_like(x)
     J1 = 0.5 * ((alfa - beta) + (alfa + beta + 2) * x)
 
@@ -78,7 +78,7 @@ def Jacobi(x, n, alfa, beta):
 
 
 def Z_nm(n, m, rho, theta, normalize_noll=True, mode='Jacobi'):
-    """
+    '''
     Evaluates a Zernike polynomial Z_nm of given order using different methods.
 
     Parameters
@@ -100,7 +100,7 @@ def Z_nm(n, m, rho, theta, normalize_noll=True, mode='Jacobi'):
     -------
     np.ndarray
         Evaluated Zernike polynomial.
-    """
+    '''
 
     R = R_nm_Jacobi(n, m, rho)
 
@@ -116,14 +116,14 @@ def Z_nm(n, m, rho, theta, normalize_noll=True, mode='Jacobi'):
 
 
 def zernIndex(j):
-    """
+    '''
     Find the [n,m] list giving the radial order n and azimuthal order
     of the Zernike polynomial of Noll index j.
     Parameters:
         j (int): The Noll index for Zernike polynomials
     Returns:
         list: n, m values
-    """
+    '''
     n = int((-1.+np.sqrt(8*(j-1)+1))/2.)
     p = (j-(n*(n+1))/2.)
     k = n%2
@@ -145,7 +145,7 @@ def _zernike_parity( j, jp):
     return _even(j-jp)
 
 def make_kl_basis(pupil_grid, npix_image, n_modes_max, primary_diameter, secondary_diameter, first_noll=1, overfill=1.0):
-    """
+    '''
     Precalculate KL modes by diagonalizing the Kolmogorov covariance matrix.
 
     - The first mode (aperture) is skipped.
@@ -167,7 +167,7 @@ def make_kl_basis(pupil_grid, npix_image, n_modes_max, primary_diameter, seconda
     -------
     np.ndarray
         3D array of KL modes with shape (n_modes, npix_image, npix_image).
-    """
+    '''
 
     # Adjust Noll indexing to match Python's 0-based indexing
     first_noll -= 1  

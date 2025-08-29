@@ -1,3 +1,9 @@
+'''
+Script for running closed-loop AO simulations with and without M2 print-through to compare their impact on the final science image.
+
+This was used to generate the results in the GPI2 December STAC meeting slides.
+'''
+
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 

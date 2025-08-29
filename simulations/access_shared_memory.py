@@ -1,3 +1,7 @@
+'''
+Script for testing shared memory access for closed loop simulation data.
+'''
+
 import time
 from multiprocessing import shared_memory
 import traceback

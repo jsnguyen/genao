@@ -1,3 +1,7 @@
+'''
+Script for running a closed-loop AO simulation using a specific random seed for the atmospheric turbulence model, checking to see that changing the seed actually changes things in the simulation.
+
+'''
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 
@@ -8,13 +12,9 @@ def main():
     p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
     p.use_print_through = False
 
-    # keck_bad uses the seed
-    p.atmo_model = 'keck_bad'
-    p.seed = 1359183
-
     # keck does not use the seed
-    #p.atmo_model = 'keck'
-    #p.seed = 1359183
+    p.atmo_model = 'keck'
+    p.seed = 1359183
 
     p.derive_quantities()
 

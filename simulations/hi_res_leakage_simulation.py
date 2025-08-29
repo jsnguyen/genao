@@ -1,3 +1,6 @@
+'''
+Script for running a series of high-resolution closed-loop AO simulations with varying leakage values to see how they affect the integration loop.
+'''
 import numpy as np
 
 from gpi2_ao_sims.rtc import *

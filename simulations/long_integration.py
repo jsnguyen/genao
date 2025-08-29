@@ -1,3 +1,10 @@
+'''
+I used this script to run long integration simulations to see how print-through affects the final science image. It runs two sets of simulations, one with print-through and one without, and saves the results in separate folders.
+
+This was used to generate the results in the GPI2 December STAC meeting slides.
+
+'''
+
 from gpi2_ao_sims.rtc import *
 from gpi2_ao_sims.params import Params
 
