@@ -6,8 +6,8 @@ import numpy as np
 from hcipy import *
 from tqdm import tqdm
 
-from gpi2_ao_sims.optics import *
-from gpi2_ao_sims.helper_funcs import *
+from genao.optics import *
+from genao.helper_funcs import *
 
 def closed_loop(p):
     ''' Run a closed loop AO simulation.
@@ -26,15 +26,15 @@ def closed_loop(p):
 
     # make grid, wavefront, optics, masks, and print through
 
-    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
-    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
-    woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
-    pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
-    m2_print_through = make_gpi2_print_through(pupil_grid, p.wfs_wavelength) # use wfs wavelength for the closed loop since we don't do science light here
+    pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
+    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    woofer, tweeter = make_dms(p, pupil_grid)
+    wfs = make_wfs(p, pupil_grid, wfs_grid)
+    camera = make_camera(p, pupil_grid, wfs_grid)
+    pyramid_pupil_mask = make_pyramid_pupil_mask(p, wfs_grid)
 
     dm_wf = tweeter.forward(wfs_wf)
-    pyramid_wf = pyramid.forward(dm_wf)
+    pyramid_wf = wfs.forward(dm_wf)
 
     for el in pyramid_wf:
         camera.integrate(el, p.dt/p.num_steps_modulation)
@@ -42,7 +42,7 @@ def closed_loop(p):
     # need reference image to calculate slopes
     reference_wfs_image = camera.read_out()
     if p.camera_binning > 1:
-        reference_wfs_image = bin_field(reference_wfs_image, pwfs_grid, p.camera_binning)
+        reference_wfs_image = bin_field(reference_wfs_image, wfs_grid, p.camera_binning)
     if p.add_noise:
         reference_wfs_image = make_emccd_noise(reference_wfs_image, p.emccd_read_noise, p.emgain)
 
@@ -121,7 +121,7 @@ def closed_loop(p):
         # this loop only has wfs images, no science images
         #
 
-        # atmosphere -> telescope aperture -> print through -> tweeter -> pyramid -> camera
+        # atmosphere -> telescope aperture -> print through -> tweeter -> wfs -> camera
         # woofer not implemented yet!
 
         iter_time = 0
@@ -130,11 +130,8 @@ def closed_loop(p):
 
             atmo_wfs_wf = atmos.forward(wfs_wf)
 
-            if p.use_print_through:
-                atmo_wfs_wf = m2_print_through.forward(atmo_wfs_wf)
-
             dm_wf = tweeter.forward(atmo_wfs_wf)
-            pyramid_wf = pyramid.forward(dm_wf)
+            pyramid_wf = wfs.forward(dm_wf)
 
             # make sure to integrate over the modulation steps
             for el in pyramid_wf:
@@ -144,24 +141,26 @@ def closed_loop(p):
             # not best implementation could be improved
             wfs_image = camera.read_out()
             if p.camera_binning > 1:
-                wfs_image = bin_field(wfs_image, pwfs_grid, p.camera_binning)
+                wfs_image = bin_field(wfs_image, wfs_grid, p.camera_binning)
             if p.add_noise:
                 wfs_image = make_emccd_noise(wfs_image, p.emccd_read_noise, p.emgain)
 
-            if p.reconstruction_method == 'full_frame':
-            # just use differences between frames to get the state that we want to reconstruct
-                diff = wfs_image - reference
-                diff = diff[pyramid_pupil_mask > 0]
-                state = diff
+            # close the loop and perform a reconstruction and apply to the DM
+            if p.close_loop:
+                if p.reconstruction_method == 'full_frame':
+                # just use differences between frames to get the state that we want to reconstruct
+                    diff = wfs_image - reference
+                    diff = diff[pyramid_pupil_mask > 0]
+                    state = diff
 
-            elif p.reconstruction_method == 'slopes':
-            # calculate slopes and subtract reference slopes to get the state
-                slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask) - reference
-                slopes = slopes.ravel()
-                state = slopes
+                elif p.reconstruction_method == 'slopes':
+                # calculate slopes and subtract reference slopes to get the state
+                    slopes = estimate_pwfs_slopes(wfs_image, pyramid_pupil_mask) - reference
+                    slopes = slopes.ravel()
+                    state = slopes
 
-            if not (iter_time < p.start_delay):
-                tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state) # use the current state to update the DM
+                if not (iter_time < p.start_delay):
+                    tweeter.actuators = (1-p.leakage) * tweeter.actuators - p.gain * reconstruction_matrix.dot(state) # use the current state to update the DM
 
             # evolve atmosphere to the next time step
             iter_time += p.latency
@@ -228,7 +227,7 @@ def generate_science_data(p):
             p.sci_wavelength = wl
             generate_science_data_monochromatic(p, wl_index=i)
 
-    elif p.sci_wls is None:
+    elif p.chromatic and p.sci_wls is None:
         raise ValueError('Wavelengths to simulate is None! Please set p.sci_wls to a list of wavelengths to simulate.')
 
     else:
@@ -253,13 +252,12 @@ def generate_science_data_monochromatic(p, wl_index=None):
 
     print(f'Generating science data at sci_wavelength = {p.sci_wavelength*1e6:.3f} um')
 
-    # generate all the needed grids, wavefronts, optics, and the coronagraph and print through
-    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
-    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
-    woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
-    #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
-    m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
+    pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
+    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    woofer, tweeter = make_dms(p, pupil_grid)
+    wfs = make_wfs(p, pupil_grid, wfs_grid)
+    camera = make_camera(p, pupil_grid, wfs_grid)
+    #pyramid_pupil_mask = make_pyramid_pupil_mask(p, wfs_grid)
 
     # just use the unperturbed science wavefront to get the reference PSF
     reference_psf = prop.forward(sci_wf).power
@@ -335,7 +333,7 @@ def generate_science_data_monochromatic(p, wl_index=None):
     chunk_iter = 0
     try:
         # need to loop over all the iterations of the closed loop sim
-        # atmosphere -> telescope aperture -> print through -> tweeter -> coronagraph -> science camera
+        # atmosphere -> telescope aperture -> print through -> tweeter -> science camera
         for i in tqdm(range(p.n_iter)):
 
             # save chunks of data at a time to avoid using too much memory and to be more efficient with I/O
@@ -352,17 +350,11 @@ def generate_science_data_monochromatic(p, wl_index=None):
 
             atmo_sci_wf = atmos.forward(sci_wf)
 
-            if p.use_print_through:
-                atmo_sci_wf = m2_print_through.forward(atmo_sci_wf)
-
             wf_after_dm = tweeter.forward(atmo_sci_wf)
             psf = prop.forward(wf_after_dm).power
 
-            # propagate wavefront by interpolating the wavefront, not the apodizer
-            after_apodizer_wf = propagate_arbitrary_wavefront(wf_after_dm, apodizer_optic, apodizer_pupil_grid, output_grid = pupil_grid)
-            after_lyot_coronagraph_wf = lyot_coronagraph_optic.forward(after_apodizer_wf)
-            coro_psf = prop.forward(after_lyot_coronagraph_wf).power
-            coro_total_power[i] = after_lyot_coronagraph_wf.total_power
+            coro_psf = psf
+            coro_total_power[i] = 0
 
             # save other stats like strehl ratio and time
             write_flag = 0
@@ -444,7 +436,7 @@ def make_closed_loop_plots(p, **kwargs):
             p.sci_wavelength = wl
             make_closed_loop_plots_monochromatic(p, wl_index=i, **kwargs)
 
-    elif p.sci_wls is None:
+    elif p.chromatic and p.sci_wls is None:
         raise ValueError('Wavelengths to simulate is None! Please set p.sci_wls to a list of wavelengths to simulate.')
 
     else:
@@ -482,12 +474,11 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
         frame_save_name += f'_{wl_index:02}'
         video_save_name += f'_{wl_index:02}'
 
-    pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
-    telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
-    woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
-    #pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-    #apodizer_optic, apodizer_pupil_grid, lyot_coronagraph_optic = make_gpi2_coronagraphs_new(p, pupil_grid, focal_grid)
-    #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength) # print through is now science wavelength here...
+    pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
+    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    woofer, tweeter = make_dms(p, pupil_grid)
+    wfs = make_wfs(p, pupil_grid, wfs_grid)
+    camera = make_camera(p, pupil_grid, wfs_grid)
 
     reference_psf = np.load(p.data_save_folder / f'{reference_psf_name}.npy')
 
@@ -519,7 +510,7 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
         strehls.append(s)
 
         args.append((i,
-                     tweeter.surface.shaped*telescope_aperture.shaped,
+                     tweeter.surface.shaped,
                      raw_wfs_image,
                      psf,
                      coro_psf,
@@ -559,11 +550,12 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
     if not p.response_matrix_filename.exists() and not force_reprobe:
         print('Probing modal response...')
 
-        pupil_grid, pwfs_grid, focal_grid, prop = make_grids(p)
-        telescope_aperture, wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
-        woofer, tweeter, pyramid, camera = make_gpi2_optics(p, pupil_grid, pwfs_grid)
-        pyramid_pupil_mask = make_pyramid_pupil_mask(p, pwfs_grid)
-        #m2_print_through = make_gpi2_print_through(pupil_grid, p.sci_wavelength)
+        pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
+        wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+        woofer, tweeter = make_dms(p, pupil_grid)
+        wfs = make_wfs(p, pupil_grid, wfs_grid)
+        camera = make_camera(p, pupil_grid, wfs_grid)
+        pyramid_pupil_mask = make_pyramid_pupil_mask(p, wfs_grid)
 
         # the shape here is to properly display in fits files
         response_images = np.zeros((p.num_modes, p.wfs_pixel_len, p.wfs_pixel_len))
@@ -586,14 +578,14 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
                 tweeter.actuators[i] = amp
 
                 dm_wf = tweeter.forward(wfs_wf)
-                pyramid_wf = pyramid.forward(dm_wf)
+                pyramid_wf = wfs.forward(dm_wf)
 
                 for el in pyramid_wf:
                     camera.integrate(el, p.dt/p.num_steps_modulation)
 
                 wfs_image = camera.read_out()
                 if p.camera_binning > 1:
-                    wfs_image = bin_field(wfs_image, pwfs_grid, p.camera_binning)
+                    wfs_image = bin_field(wfs_image, wfs_grid, p.camera_binning)
                 if p.add_noise:
                     wfs_image = make_emccd_noise(wfs_image, p.emccd_read_noise, p.emgain)
 

@@ -1,10 +1,11 @@
+import xxhash
 import tomllib
 import pickle
 import json
 from pathlib import Path
 from decimal import Decimal
 
-from gpi2_ao_sims.helper_funcs import *
+from genao.helper_funcs import *
 
 class Params():
     ''' Class to hold all the parameters for the simulation. Loads from a toml file. Also derives some quantities from the input parameters.
@@ -26,19 +27,22 @@ class Params():
         self.frame_path_prefix.mkdir(exist_ok=True, parents=True)
         self.video_save_folder.mkdir(exist_ok=True, parents=True)
 
+        self.aperture                     = params['telescope']['aperture'] # aperture type, either 'circular' or 'gemini'
+        self.primary_diameter             = params['telescope']['primary_diameter'] # meters
+        self.secondary_diameter           = params['telescope']['secondary_diameter'] # meters
         self.wfs_wavelength               = params['telescope']['wfs_wavelength'] # wavelength of light used by the wavefront sensor [meters]
         self.sci_wavelength               = params['telescope']['sci_wavelength'] # wavelength of light used by the science camera [meters]
         self.wfs_bandpass                 = params['telescope']['wfs_bandpass'] # bandpass of the wavefront sensor [meters]
         self.sci_bandpass                 = params['telescope']['sci_bandpass'] # bandpass of the science camera [meters]
         self.pupil_grid_len               = params['telescope']['pupil_grid_len'] # length of the pupil grid [meters]
         self.aperture_len                 = params['telescope']['aperture_len'] # length of the aperture [meters]
-        self.focal_resolution             = params['telescope']['focal_resolution'] # focal resolution [meters]
+        self.focal_resolution             = params['telescope']['focal_resolution'] # focal resolution [px/(lambda/D)]
         self.focal_n_lambd                = params['telescope']['focal_n_lambd'] # this is a radius!
         self.supersample                  = params['telescope']['supersample'] # supersampling factor for the pupil/aperture
-        self.use_print_through            = params['telescope']['use_print_through'] # toggle for using the M2 print through
         self.throughput                   = params['telescope']['throughput'] # throughput of the end-to-end system
         self.chromatic                    = params['telescope']['chromatic'] # using multiple wavelengths in the science camera
 
+        self.close_loop                   = params['loop']['close_loop'] # toggle for closed loop
         self.freq                         = params['loop']['freq'] # loop frequency [Hz]
         self.start_delay                  = params['loop']['start_delay'] # time to wait before starting the loop [seconds]
         self.total_time                   = params['loop']['total_time'] # total time to run the simulation [seconds]
@@ -51,13 +55,14 @@ class Params():
         self.rcond                        = params['reconstruction']['rcond'] # rcond for the pseudo-inverse when doing the reconstruction
         self.reconstruction_method        = params['reconstruction']['reconstruction_method'] # reconstruction method
 
-        self.wfs_pixel_len                = params['pwfs']['wfs_pixel_len'] # size of detector in pixels
-        self.distance_between_pwfs_pupils = params['pwfs']['distance_between_pwfs_pupils'] # distance between the pupils of the phase screens
-        self.diameter_of_pwfs_pupils      = params['pwfs']['diameter_of_pwfs_pupils'] # diameter of the pupils of the phase screens
-        self.num_steps_modulation         = params['pwfs']['num_steps_modulation'] # number of steps in the modulation
-        self.pupil_mask_oversize_factor   = params['pwfs']['pupil_mask_oversize_factor'] # oversize factor for the pupil mask
-        self.mod_lambd                    = params['pwfs']['mod_lambd'] # number of lambda/D for the modulation radius
-        self.i_mag                        = params['pwfs']['i_mag'] # intensity magnitude of the guide star
+        self.wfs_type                     = params['wfs']['wfs_type'] # can be 'shack-hartmann' or 'pyramid'
+        self.wfs_pixel_len                = params['wfs']['wfs_pixel_len'] # size of detector in pixels
+        self.distance_between_wfs_pupils  = params['wfs']['distance_between_wfs_pupils'] # distance between the pupils of the phase screens
+        self.diameter_of_wfs_pupils       = params['wfs']['diameter_of_wfs_pupils'] # diameter of the pupils of the phase screens
+        self.num_steps_modulation         = params['wfs']['num_steps_modulation'] # number of steps in the modulation
+        self.pupil_mask_oversize_factor   = params['wfs']['pupil_mask_oversize_factor'] # oversize factor for the pupil mask
+        self.mod_lambd                    = params['wfs']['mod_lambd'] # number of lambda/D for the modulation radius
+        self.i_mag                        = params['wfs']['i_mag'] # intensity magnitude of the guide star
 
         self.camera_binning               = params['camera']['camera_binning'] # binning factgor for the camera
         self.emgain                       = params['camera']['emgain'] # emgain factor for the camera
@@ -65,10 +70,6 @@ class Params():
 
         self.modal_basis                  = params['dm']['modal_basis'] # modal basis for the DM
         self.num_modes                    = params['dm']['num_modes'] # number of modes for the DM
-        self.use_gpi_dead_actuators       = params['dm']['use_gpi_dead_actuators'] # toggle for using the GPI dead actuators
-
-        self.apodizer_filename            = params['coronagraph']['apodizer_filename'] # filename for the apodizer
-        self.lyot_stop_filename           = params['coronagraph']['lyot_stop_filename'] # filename for the lyot stop
 
         self.seed                         = params['atmosphere']['seed'] # seed for the atmosphere
         self.atmo_model                   = params['atmosphere']['atmo_model'] # atmosphere model
@@ -88,9 +89,8 @@ class Params():
 
         self.focal_grid_len = int(self.focal_resolution * self.focal_n_lambd * 2) # times 2 b/c focal_n_lambd is radius
 
-        # constants from gpipsfs
-        self.telescope_diameter = 7.701
-        self.secondary_diameter = 1.2968
+        self.primary_diameter = params['telescope']['primary_diameter'] # meters
+        self.secondary_diameter = params['telescope']['secondary_diameter'] # meters
 
         # note that the emgain factor here is just what we set on the NUVU camera
         # it does not correspond to the factor we are multiplying by!
@@ -106,12 +106,12 @@ class Params():
         #self.tweeter_n = 48
         self.tweeter_n = 44
         self.tweeter_n_across_primary = 43.2
-        self.tweeter_actuator_spacing = self.telescope_diameter/self.tweeter_n_across_primary
+        self.tweeter_actuator_spacing = self.primary_diameter/self.tweeter_n_across_primary
         self.tweeter_crosstalk = 0.35 # this was the goal for original gpi
 
         self.woofer_n = 9
         self.woofer_n_across_primary = 43.2/5.5
-        self.woofer_actuator_spacing = self.telescope_diameter/self.woofer_n_across_primary
+        self.woofer_actuator_spacing = self.primary_diameter/self.woofer_n_across_primary
         self.woofer_crosstalk = 0.20 # measured in woofer DM acceptance tests
 
         # below ones are not in gpi_globals
@@ -175,6 +175,18 @@ class Params():
     def frame_save_folder(self, val):
         self._frame_save_folder = self.frame_path_prefix / val
 
+    def _get_xxhash_hash_params(self, hash_params):
+
+        cat_str = ''
+        for el in hash_params:
+            if isinstance(el, float):
+                cat_str += f'{el:.9e}_'
+            else:
+                cat_str += str(el) + '_'
+
+        hash_str = '_'.join([str(p) for p in hash_params])
+        return xxhash.xxh64(hash_str.encode()).hexdigest()
+
     # can change this to setter/getters at some point...
     def derive_quantities(self):
 
@@ -184,23 +196,52 @@ class Params():
         self.n_iter = int(self.total_time/self.dt)
         self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
 
-        self.pwfs_grid_diameter = self.distance_between_pwfs_pupils/self.diameter_of_pwfs_pupils * self.telescope_diameter * 2 # extra factor of 2 b/c there's two pupils side by side (four total)
+        self.wfs_grid_diameter = self.distance_between_wfs_pupils/self.diameter_of_wfs_pupils * self.primary_diameter * 2 # extra factor of 2 b/c there's two pupils side by side (four total)
 
-        self.tweeter_spacing = self.telescope_diameter/self.tweeter_n_across_primary
-        self.woofer_spacing = self.telescope_diameter/self.woofer_n_across_primary
+        self.tweeter_spacing = self.primary_diameter/self.tweeter_n_across_primary
+        self.woofer_spacing = self.primary_diameter/self.woofer_n_across_primary
 
-        #self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary * self.telescope_diameter
+        #self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary * self.primary_diameter
 
-        self.sci_lambd = self.sci_wavelength/self.telescope_diameter
-        self.wfs_lambd = self.wfs_wavelength/self.telescope_diameter
+        self.sci_lambd = self.sci_wavelength/self.primary_diameter
+        self.wfs_lambd = self.wfs_wavelength/self.primary_diameter
 
         # use these variables to encode the relevant information about the simulation in the filenames
         # if any of the parameters change, the filenames will change as well
 
-        self.modal_basis_filename = self.data_path_prefix / Path(f'{self.pupil_grid_len}gridlen_{self.modal_basis}basis_{self.num_modes:d}modes_{self.use_gpi_dead_actuators}dead_dm_modes.npy')
-        self.response_matrix_filename = self.data_path_prefix / Path(f'response_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.i_mag:.1f}imag.npy')
-        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_{self.reconstruction_method}method_{self.modal_basis}basis_{self.num_modes:d}modes_{self.num_steps_modulation:d}steps_{self.pupil_grid_len:d}pres_{self.camera_binning:d}binning_{self.probe_amp_factor:.2f}pamp_{self.i_mag:.1f}imag_{self.rcond:.1e}rcond.npy')
-        self.response_images_filename = self.data_path_prefix / Path(f'wfs_image_{self.modal_basis}basis_{self.reconstruction_method}method_{self.num_modes:d}modes.fits')
+        modal_basis_params_hash = [self.aperture, 
+                                   self.primary_diameter, 
+                                   self.secondary_diameter,
+                                   self.pupil_grid_len, 
+                                   self.modal_basis, 
+                                   self.num_modes, 
+                                   self.wfs_type]
+
+        response_matrix_params_hash = [self.reconstruction_method, 
+                                       self.modal_basis, 
+                                       self.num_modes, 
+                                       self.num_steps_modulation,
+                                       self.pupil_grid_len,
+                                       self.camera_binning,
+                                       self.probe_amp_factor,
+                                       self.i_mag,
+                                       self.wfs_type]
+
+        reconstruction_matrix_params_hash = response_matrix_params_hash + [self.rcond]
+
+        response_image_filename_params_hash = [self.modal_basis,
+                                               self.reconstruction_method,
+                                               self.num_modes]
+
+        modal_basis_hash = self._get_xxhash_hash_params(modal_basis_params_hash)
+        response_matrix_hash = self._get_xxhash_hash_params(response_matrix_params_hash)
+        reconstruction_matrix_hash = self._get_xxhash_hash_params(reconstruction_matrix_params_hash)
+        response_image_hash = self._get_xxhash_hash_params(response_image_filename_params_hash)
+
+        self.modal_basis_filename = self.data_path_prefix / Path(f'modal_basis_{modal_basis_hash}.npy')
+        self.response_matrix_filename = self.data_path_prefix / Path(f'response_matrix_{response_matrix_hash}.npy')
+        self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_matrix_{reconstruction_matrix_hash}.npy')
+        self.response_images_filename = self.data_path_prefix / Path(f'wfs_image_{response_image_hash}.fits')
 
     def make_data_folders(self):
         ''' Create the data folders if they don't exist. If they do exist, raise an error unless overwrite is True.

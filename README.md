@@ -9,8 +9,8 @@ In its current state, it's an "idealized" system with no optical errors or highe
 Needs `python 3.13` at least!
 
 ``` bash
-git clone https://github.com/jsnguyen/gpi2_ao_sims.git
-pip install -e gpi2_ao_sims/
+git clone https://github.com/jsnguyen/genao.git
+pip install -e genao/
 ```
 
 Make sure you do `-e` for editable packages!
@@ -34,7 +34,7 @@ pip reinstall hcipy
 
 ## Structure
 
-All of the main parts of the code are found in the `src/gpi2_ao_sims` folder. The coronagraphs `.fits` files being used are also found in that folder.
+All of the main parts of the code are found in the `src/genao` folder. The coronagraphs `.fits` files being used are also found in that folder.
 
 `optics.py` defines all of the optics definitions for Gemini North, and parts of the GPI 2.0 optical train.
 
@@ -50,11 +50,11 @@ All of the main parts of the code are found in the `src/gpi2_ao_sims` folder. Th
 
 `docs` have miscellaneous documentation that might be useful reference.
 
-`src/gpi2_ao_sims/coronagraphs` contains all the coronagraph data for GPI and some documentation for them in the `analysis` folder. This is the coronagraph data from Emiel.
+`src/genao/coronagraphs` contains all the coronagraph data for GPI and some documentation for them in the `analysis` folder. This is the coronagraph data from Emiel.
 
-`src/gpi2_ao_sims/gemini_north_data` has some accelerometer data, a real pupil image, and the print-through data.
+`src/genao/gemini_north_data` has some accelerometer data, a real pupil image, and the print-through data.
 
-`src/gpi2_ao_sims/GPI-Filter-Transmissions` contains the transmission curves for all the filters on GPI.
+`src/genao/GPI-Filter-Transmissions` contains the transmission curves for all the filters on GPI.
 
 ## Notes
 

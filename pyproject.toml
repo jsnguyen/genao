@@ -1,10 +1,10 @@
 [project]
-name = "gpi2_ao_sims"
+name = "genao"
 version = "0.0.1"
 authors = [
   { name="Jayke Nguyen", email="jsn.phpro1701@gmail.com" },
 ]
-description = "GPI 2.0 AO simulations."
+description = "General AO simulations."
 readme = "README.md"
 requires-python = ">=3.13"
 classifiers = [
@@ -18,7 +18,9 @@ dependencies = [
   "matplotlib",
   "astropy",
   "hcipy",
-  "tqdm"
+  "tqdm",
+  "flashplot",
+  "xxhash>=3.5.0",
 ]
 
 [build-system]

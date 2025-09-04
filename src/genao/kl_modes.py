@@ -5,7 +5,7 @@ from tqdm import tqdm
 from hcipy import *
 
 '''
-Most of this module was adapted from a git repo I found online. I unfortunately cannot find the original module, but this code is not mine. I have made some modifications to it, but most of it is the same as the original. Down the line if gpi2_ao_sims is made public we will need to track down the original source and give proper credit.
+Most of this module was adapted from a git repo I found online. I unfortunately cannot find the original module, but this code is not mine. I have made some modifications to it, but most of it is the same as the original. Down the line if genao is made public we will need to track down the original source and give proper credit.
 '''
 
 def R_nm_Jacobi(n, m, rho):

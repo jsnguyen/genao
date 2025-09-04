@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from astropy.io import fits
 from hcipy import *
 
-import fast_plot as fp
+import flashplot as fp
 
 def map_value_to_color(value, colormap='viridis'):
     ''' Maps a scalar value of 0 to 255 to an RGB color using a specified colormap.

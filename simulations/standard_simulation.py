@@ -1,25 +1,27 @@
-'''
-Standard closed-loop AO simulation script with typical parameters for GPI2.
-'''
-
-from gpi2_ao_sims.rtc import *
-from gpi2_ao_sims.params import Params
+from pathlib import Path
+from genao.rtc import *
+from genao.params import Params
 
 def main():
-    p = Params('standard_params.toml')
 
-    p.add_noise = False # no noise, zonal basis and low as possible rcond gives you square dark hole
-    p.use_gpi_dead_actuators = False # THIS DOESNT WORK YET, SET TO FALSE
-    p.use_print_through = False
+    simulation_dir = Path(__file__).parent.resolve()
+    params_path = simulation_dir / 'standard_params.toml'
+    p = Params(params_path)
 
-    p.chromatic = False
-    p.sci_wls = np.linspace(p.filters['BB']['cut_on'], p.filters['BB']['cut_off'], 5)
+    p.chromatic = True
+    n_wls = 32
+    p.sci_wls = np.linspace(p.filters['BB']['cut_on'], p.filters['BB']['cut_off'], n_wls)
 
-    p.derive_quantities()
-
+    # calibration step
     probe_modal_response(p)
+
+    # wavefront correction arm
     closed_loop(p)
+
+    # science arm
     generate_science_data(p)
+
+    # plotting diagnostics
     make_closed_loop_plots(p)
 
 if __name__=='__main__':
