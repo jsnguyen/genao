@@ -101,13 +101,27 @@ def make_wavefronts(p, pupil_grid):
         aperture = make_gemini_aperture()
     elif p.aperture == 'circular':
         aperture = make_circular_aperture(p.primary_diameter)
+    elif p.aperture == 'keck':
+        aperture = make_keck_aperture()
     else:
         raise ValueError('Only \"gemini\" and \"circular\" apertures are supported currently')
 
     telescope_aperture = evaluate_supersampled(aperture, pupil_grid, p.supersample)
 
+    sci_wfs = []
+
     wfs_wf = Wavefront(telescope_aperture, p.wfs_wavelength)
     sci_wf = Wavefront(telescope_aperture, p.sci_wavelength)
+
+    sci_wf.total_power = 1
+
+    sci_wfs.append(sci_wf)
+
+    if p.companion:
+        e_companion = telescope_aperture * np.exp(2j * np.pi * pupil_grid.x * 2*p.companion_angular_separation/p.primary_diameter)
+        companion_wf = Wavefront(e_companion, p.sci_wavelength)
+        companion_wf.total_power = 1 * p.companion_relative_power
+        sci_wfs.append(companion_wf)
 
     # convert wavelength to micrometers
     light_collecting_area = np.pi*(np.square(p.primary_diameter/2) - np.square(p.secondary_diameter/2)) # For Gemini North, ignore the spider vanes b/c they're pretty thin
@@ -120,9 +134,8 @@ def make_wavefronts(p, pupil_grid):
     wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5)) * p.throughput
 
     #wfs_wf.total_power = 1
-    sci_wf.total_power = 1
 
-    return wfs_wf, sci_wf
+    return wfs_wf, sci_wfs
 
 def make_dms(p, pupil_grid):
 

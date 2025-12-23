@@ -8,8 +8,8 @@ wfs_bandpass = 300e-9 # 300 nanometers
 sci_bandpass = 1 # might need this later
 pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
 aperture_len = 240 # pixels, size of the aperture in pixels
-focal_resolution = 16 # the focal plane resolution, pixels per lambda/D
-focal_n_lambd = 32 # the spatial extent of the focal plane image in units of # of lambda/D 
+focal_resolution = 4 # the focal plane resolution, pixels per lambda/D
+focal_n_lambd = 16 # the spatial extent of the focal plane image in units of # of lambda/D 
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
 throughput = 1.0 # estimate...
 chromatic = false
@@ -17,10 +17,10 @@ chromatic = false
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
 [loop]
-close_loop = false
-freq = 200 # Hz
+close_loop = true
+freq = 1000 # Hz
 start_delay = 0.0 # sec
-total_time = 10.0 # sec
+total_time = 0.1 # sec
 leakage = 0.0 # fraction less than 1
 gain = 0.5 # fraction less than 1
 latency = 400e-6 # sec
@@ -50,6 +50,11 @@ add_noise = true
 [dm]
 modal_basis = 'zonal' # can be zernike or disc harmonics
 num_modes = 1936 # 44*44 for gpi tweeter
+
+[sci]
+companion = false
+companion_relative_power = 1
+companion_angular_separation = 4 # units of lambda/D
 
 [atmosphere]
 seed = 10

@@ -71,6 +71,10 @@ class Params():
         self.modal_basis                  = params['dm']['modal_basis'] # modal basis for the DM
         self.num_modes                    = params['dm']['num_modes'] # number of modes for the DM
 
+        self.companion                    = params['sci']['companion'] # toggle for companion
+        self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
+        self.companion_angular_separation = params['sci']['companion_angular_separation'] # angular separation of the companion
+
         self.seed                         = params['atmosphere']['seed'] # seed for the atmosphere
         self.atmo_model                   = params['atmosphere']['atmo_model'] # atmosphere model
         self.scintillation                = params['atmosphere']['scintillation'] # toggle for scintillation
@@ -215,11 +219,16 @@ class Params():
                                    self.pupil_grid_len, 
                                    self.modal_basis, 
                                    self.num_modes, 
+                                   self.diameter_of_wfs_pupils,
                                    self.wfs_type]
 
-        response_matrix_params_hash = [self.reconstruction_method, 
+        response_matrix_params_hash = [self.aperture,
+                                       self.primary_diameter,
+                                       self.secondary_diameter,
+                                       self.reconstruction_method, 
                                        self.modal_basis, 
                                        self.num_modes, 
+                                       self.diameter_of_wfs_pupils,
                                        self.num_steps_modulation,
                                        self.pupil_grid_len,
                                        self.camera_binning,

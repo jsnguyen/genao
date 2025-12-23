@@ -108,8 +108,10 @@ def fast_plot_sim(args):
     #img_atmo = fp.imshow(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
     img_dm   = fp.imshow(dm_surf, vmin=-5e-6, vmax=5e-6, size=size)
     img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=4, size=size)
-    img_psf  = fp.imshow(psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
-    img_coro_psf  = fp.imshow(coro_psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
+    #img_psf  = fp.imshow(psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
+    #img_coro_psf  = fp.imshow(coro_psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
+    img_psf  = fp.imshow(psf, log_scale=False, vmin=0, vmax=1e-4, size=size)
+    img_coro_psf  = fp.imshow(coro_psf, log_scale=False, vmin=0, vmax=1e-4, size=size)
  
     img_strehl = fp.plot(times, strehls, size=(600,600), x_min=0, x_max=max_time, y_min=0, y_max=1)
 
@@ -345,6 +347,8 @@ def save_fits(filename, arr):
     Returns:
         None
     '''
+    print(f'Saving -> {filename}')
+    fits.writeto(filename.with_suffix('.fits'), arr)
 
 def radial_statistics(data, annulus_width=1, mode='mean'):
     ''' Compute the radial average or radial standard deviation of a 2D numpy array (image) about its center, with control over the annulus width. The computation is done using masks for the annuli.

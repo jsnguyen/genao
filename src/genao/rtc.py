@@ -27,7 +27,7 @@ def closed_loop(p):
     # make grid, wavefront, optics, masks, and print through
 
     pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
-    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid)
     woofer, tweeter = make_dms(p, pupil_grid)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
@@ -253,14 +253,14 @@ def generate_science_data_monochromatic(p, wl_index=None):
     print(f'Generating science data at sci_wavelength = {p.sci_wavelength*1e6:.3f} um')
 
     pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
-    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid)
     woofer, tweeter = make_dms(p, pupil_grid)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
     #pyramid_pupil_mask = make_pyramid_pupil_mask(p, wfs_grid)
 
     # just use the unperturbed science wavefront to get the reference PSF
-    reference_psf = prop.forward(sci_wf).power
+    reference_psf = prop.forward(sci_wfs[0]).power
 
     if wl_index is not None:
         save_arr(p.data_save_folder / f'reference_psf_{wl_index:02}.npy', reference_psf.shaped)
@@ -348,22 +348,26 @@ def generate_science_data_monochromatic(p, wl_index=None):
             atmos = PhaseApodizer(Field(raw_achrom_atmo_phase/p.sci_wavelength, pupil_grid))
             tweeter.actuators = raw_dm_act
 
-            atmo_sci_wf = atmos.forward(sci_wf)
+            final_psf = np.zeros((p.focal_grid_len,p.focal_grid_len))
+            for sci_wf in sci_wfs:
+                atmo_sci_wf = atmos.forward(sci_wf)
 
-            wf_after_dm = tweeter.forward(atmo_sci_wf)
-            psf = prop.forward(wf_after_dm).power
+                wf_after_dm = tweeter.forward(atmo_sci_wf)
+                psf = prop.forward(wf_after_dm).power
 
-            coro_psf = psf
+                final_psf += psf.shaped
+
+            coro_psf = final_psf
             coro_total_power[i] = 0
 
             # save other stats like strehl ratio and time
             write_flag = 0
             times[i] = iter_time
-            strehls[i] = calc_strehl_ratio(psf, reference_psf)
+            strehls[i] = calc_strehl_ratio(final_psf, reference_psf)
 
             # save non-coro psf and coronagraph psf
-            arr_psf[save_iter[0],:,:] = psf.shaped
-            arr_coro_psf[save_iter[0],:,:] = coro_psf.shaped
+            arr_psf[save_iter[0],:,:] = final_psf
+            arr_coro_psf[save_iter[0],:,:] = coro_psf
             write_flag = 1
 
             # if we have reached the chunksize, but not the first iteration OR the last iteration, save the data
@@ -475,7 +479,7 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
         video_save_name += f'_{wl_index:02}'
 
     pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
-    wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+    wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid)
     woofer, tweeter = make_dms(p, pupil_grid)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
@@ -551,7 +555,7 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
         print('Probing modal response...')
 
         pupil_grid, wfs_grid, focal_grid, prop = make_grids(p)
-        wfs_wf, sci_wf = make_wavefronts(p, pupil_grid)
+        wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid)
         woofer, tweeter = make_dms(p, pupil_grid)
         wfs = make_wfs(p, pupil_grid, wfs_grid)
         camera = make_camera(p, pupil_grid, wfs_grid)

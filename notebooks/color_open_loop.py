@@ -32,6 +32,18 @@ def _():
 
 @app.cell
 def _():
+    import hcipy
+    return (hcipy,)
+
+
+@app.cell
+def _(hcipy):
+    hcipy.field.make_focal_grid(8, 8).shape
+    return
+
+
+@app.cell
+def _():
     import boilerplate.matplotlib as bmpl
     bmpl.set_font('/Users/jsn/Library/Fonts/IBMPlexMono-Regular.otf')
     bmpl.overwrite_defaults()
@@ -57,7 +69,7 @@ def _(np):
 
 @app.cell
 def _(np):
-    n_wls = 32
+    n_wls = 4
     chunksize = 500
 
     psfs = []
@@ -102,6 +114,7 @@ def _(
         for i in range(chunksize):
 
             psfs_wls = [el[i] for el in psfs]
+            print(psfs[0][i].shape)
             r_channel = normalize(np.tensordot(psfs_wls, r_weights, axes=(0,0)))
             g_channel = normalize(np.tensordot(psfs_wls, g_weights, axes=(0,0)))
             b_channel = normalize(np.tensordot(psfs_wls, b_weights, axes=(0,0)))
@@ -121,8 +134,8 @@ def _(subprocess):
         '-i', './frames/color_image_*.png',
         '-c:v', 'libx264',
         '-pix_fmt', 'yuv420p',
-        '-y',  # Overwrite output file if it exists
-        'color_image_shorter.mp4'
+        '-y',
+        'hires_color.mp4'
     ]
 
     print("Executing FFmpeg command...")
