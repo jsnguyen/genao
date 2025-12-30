@@ -2,6 +2,7 @@
 aperture = 'keck'
 primary_diameter = 10.95 # meters
 secondary_diameter = 0.870 # meters
+f_number = 64
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
 sci_wavelength = 1.631e-6 # 1.631 micrometers
 wfs_bandpass = 300e-9 # 300 nanometers
@@ -20,9 +21,9 @@ chromatic = false
 close_loop = true
 freq = 1000 # Hz
 start_delay = 0.0 # sec
-total_time = 0.1 # sec
-leakage = 0.0 # fraction less than 1
-gain = 0.5 # fraction less than 1
+total_time = 1.0 # sec
+leakage = 0.01 # fraction less than 1
+gain = 1 # fraction less than 1
 latency = 400e-6 # sec
 
 [probe]
@@ -33,26 +34,49 @@ rcond = 0.1 # condition for solving reconstruction matrix, percentage
 reconstruction_method = 'full_frame'
 
 [wfs]
-wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
-wfs_pixel_len = 240 # size of detector, pixels
-distance_between_wfs_pupils = 120 # pixels
-diameter_of_wfs_pupils = 120 # pixels
-num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
+wfs_type = 'shack-hartmann' # can be 'shack-hartmann' or 'pyramid'
+wfs_grid_len = 256 # size of detector, pixels
+sh_f_number = 50 # f-number of the resized beam for the Shack-Hartmann WFS
+num_lenslets = 40 # 40 lenslets along one diameter
+sh_diameter = 5e-3 # m
 pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
-mod_lambd = 3 # factor of lambda/D for the modulation radius
-i_mag = 0 # I-band magnitude
+i_mag = -3 # I-band magnitude
+
+#[wfs]
+#wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
+#wfs_grid_len = 240 # size of detector, pixels
+#distance_between_wfs_pupils = 120 # pixels
+#diameter_of_wfs_pupils = 120 # pixels
+#num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
+#pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
+#mod_lambd = 3 # factor of lambda/D for the modulation radius
+#i_mag = 0 # I-band magnitude
 
 [camera]
 camera_binning = 1
 emgain = 1
 add_noise = true
+emccd_dark_current = 0.001 # photoelectrons/pixel/sec
+emccd_read_noise = 0.4 # photoelectrons/pixel
 
 [dm]
 modal_basis = 'zonal' # can be zernike or disc harmonics
-num_modes = 1936 # 44*44 for gpi tweeter
+influence_function = 'xinetics' # only applies to zonal modal basis
+dm_n = 21
+dm_crosstalk = 0.2 # only applicable to gaussian influence functions
+
+# affects the dms that we consider active vs inactive
+# percentage oversize of the pupil on the pyramid, smaller zooms in on the grid, making the aperture larger
+# for higher resolution DMs, this should be smaller (i think)
+inactive_actuator_oversize = 0.9
+
+# number of modes for reconstruction, only needs to be specified if the modal basis is not zonal
+# num_modes if zonal is set by dm_n * dm_n
+#modal_basis = 'zernike' # can be zernike or disc harmonics
+#num_modes = 1000 
 
 [sci]
-companion = true
+companion = false
 companion_relative_power = 1e-3
 companion_angular_separation = 4 # units of lambda/D
 

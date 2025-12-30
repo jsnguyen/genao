@@ -99,7 +99,7 @@ for rcond in [1e-3, 5e-3, 1e-2, 5e-2, 1e-1, 5e-1]:
 * look at fast modulation for pyramid, might be okay now
 * look back at FPM? how should it work... sizing still might be wrong
 * ifu simulation?
-* split woofer/tweeter
+* split woofer/dm
 * camera noise, how to make limiting mag simulations work?
 * summary of saved data, what is saved what isn't?
 * GPU support?

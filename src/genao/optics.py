@@ -3,8 +3,7 @@ from multiprocessing import Pool
 
 import numpy as np
 from scipy import constants 
-from scipy import ndimage
-from scipy.interpolate import RegularGridInterpolator
+from scipy.spatial import KDTree
 from astropy.io import fits
 
 from hcipy import *
@@ -65,14 +64,31 @@ def make_grids(p):
 
     # probably revisit these numbers at some point?
     pupil_grid = make_pupil_grid(p.pupil_grid_len, diameter=p.primary_diameter*p.oversize_factor)
-    wfs_grid = make_pupil_grid(p.wfs_pixel_len, diameter=p.wfs_grid_diameter)
+    wfs_grid = make_pupil_grid(p.wfs_grid_len, diameter=p.wfs_grid_diameter)
 
-    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.sci_lambd*p.focal_length)
+    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.sci_lambd)
     prop = FraunhoferPropagator(pupil_grid, focal_grid)
 
     return pupil_grid, wfs_grid, focal_grid, prop
 
-def make_wavefronts(p, pupil_grid):
+def make_telescope_aperture(p, pupil_grid):
+    if p.aperture == 'gemini':
+        aperture_generator = make_gemini_aperture()
+        aperture_generator_no_spiders = make_gemini_aperture()
+    elif p.aperture == 'circular':
+        aperture_generator = make_circular_aperture(p.primary_diameter)
+        aperture_generator_no_spiders = aperture_generator
+    elif p.aperture == 'keck':
+        aperture_generator = make_keck_aperture()
+        aperture_generator_no_spiders = make_keck_aperture(with_spiders=False, with_segment_gaps=False)
+    else:
+        raise ValueError('Only \"gemini\" and \"circular\" apertures are supported currently')
+
+    telescope_aperture = evaluate_supersampled(aperture_generator, pupil_grid, p.supersample)
+
+    return telescope_aperture, aperture_generator, aperture_generator_no_spiders
+
+def make_wavefronts(p, pupil_grid, telescope_aperture):
     '''Creates all the wavefronts for the simulation
     
     The science wavefront is normalized to 1 total power so that you can simply rescale it later.
@@ -96,17 +112,6 @@ def make_wavefronts(p, pupil_grid):
             The wavefront object for the science camera.
 
     '''
-
-    if p.aperture == 'gemini':
-        aperture = make_gemini_aperture()
-    elif p.aperture == 'circular':
-        aperture = make_circular_aperture(p.primary_diameter)
-    elif p.aperture == 'keck':
-        aperture = make_keck_aperture()
-    else:
-        raise ValueError('Only \"gemini\" and \"circular\" apertures are supported currently')
-
-    telescope_aperture = evaluate_supersampled(aperture, pupil_grid, p.supersample)
 
     sci_wfs = []
 
@@ -137,7 +142,7 @@ def make_wavefronts(p, pupil_grid):
 
     return wfs_wf, sci_wfs
 
-def make_dms(p, pupil_grid):
+def make_dm(p, pupil_grid, aperture_generator):
 
     if p.modal_basis_filename.exists():
         dm_modes = np.load(p.modal_basis_filename)
@@ -146,6 +151,9 @@ def make_dms(p, pupil_grid):
     else:
 
         print(f'Making {p.modal_basis} basis...')
+
+        # these other basis modes are "perfect" in the sense that they are not affected by the DM crosstalk
+        # only zonal basis modes are affected by crosstalk and dm influence functions
 
         if p.modal_basis == 'zernike':
             dm_modes = make_zernike_basis(p.num_modes, p.primary_diameter, pupil_grid)
@@ -162,12 +170,13 @@ def make_dms(p, pupil_grid):
             dm_modes += make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes-3, p.primary_diameter, p.secondary_diameter, first_noll=4)
 
         elif p.modal_basis == 'zonal':
-            if p.num_modes != p.tweeter_n*p.tweeter_n:
-                raise ValueError('Number of modes is incorrect! Should be tweeter_n*tweeter_n')
-            dm_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+            if p.influence_function == 'gaussian':
+                dm_modes = make_gaussian_influence_functions(pupil_grid, p.dm_n, p.dm_actuator_spacing, p.dm_crosstalk)
+            elif p.influence_function == 'xinetics':
+                dm_modes = make_xinetics_influence_functions(pupil_grid, p.dm_n, p.dm_actuator_spacing)
 
         else:
-            ValueError('Only zernike, disk, kl, mixed, and zonal modal bases are supported')
+            raise ValueError('Only zernike, disk, kl, mixed, and zonal modal bases are supported')
 
         dm_modes = [mode / np.ptp(mode) for mode in dm_modes] # renormalize the amplitude of the modes to be between 0 and 1
         save_arr(p.modal_basis_filename, dm_modes)
@@ -176,21 +185,83 @@ def make_dms(p, pupil_grid):
         save_fits(p.modal_basis_filename.with_suffix('.fits'), shaped_modes)
 
     dm_modes = ModeBasis(dm_modes, pupil_grid)
+    dm = DeformableMirror(dm_modes)
 
-    woofer_modes = make_gaussian_influence_functions(pupil_grid, p.woofer_n_across_primary, p.woofer_actuator_spacing, p.woofer_crosstalk)
-    tweeter_modes = make_gaussian_influence_functions(pupil_grid, p.tweeter_n_across_primary, p.tweeter_actuator_spacing, p.tweeter_crosstalk)
+    if p.modal_basis == 'zonal':
+        active_ind, inactive_ind, active_to_inactive_mapping = make_active_to_inactive_mapping(p, pupil_grid, dm_modes, aperture_generator)
 
-    woofer = DeformableMirror(woofer_modes)
-    #tweeter = DeformableMirror(tweeter_modes)
-    tweeter = DeformableMirror(dm_modes)
+        p.num_modes = len(active_ind)
 
-    return woofer, tweeter
+        def dm_tie_inactive_to_active():
+            dm.actuators[inactive_ind] = dm.actuators[active_ind][active_to_inactive_mapping]
+    else:
+        active_ind = None
+        inactive_ind = None
+        active_to_inactive_mapping = None
+        dm_tie_inactive_to_active = None
+
+    return dm, active_ind, dm_tie_inactive_to_active
+
+def make_active_to_inactive_mapping(p, pupil_grid, zonal_basis, aperture_generator):
+    '''
+    Make a mapping from inactive to active actuators for the DM.
+    Using the scaled aperture, we determine which actuators are inside the aperture and are thus active. Actuators are inactive if they are outside the aperture.
+    We use an oversized aperture to ensure that we don't miss any actuators since their influence functions can still be non-zero at the edge of the aperture.
+
+    Returns:
+        active_ind: indices of active actuators
+        inactive_ind: indices of inactive actuators
+        active_to_inactive_mapping: mapping from inactive to active actuators
+    '''
+
+    active_ind = []
+    inactive_ind = []
+    active_pos = []
+    inactive_pos = []
+    coords = []
+
+    for i,infl in enumerate(zonal_basis):
+        max_idx_flat = np.argmax(infl.shaped)
+        coords = np.unravel_index(max_idx_flat, infl.shaped.shape)
+        if aperture_generator(pupil_grid.scaled(p.inactive_actuator_oversize))[max_idx_flat] > 0:
+            active_ind.append(i)
+            active_pos.append(coords)
+        else:
+            inactive_ind.append(i)
+            inactive_pos.append(coords)
+        
+    active_to_inactive_mapping = []
+    for el in inactive_pos:
+        tree = KDTree(active_pos)
+        dist, ind = tree.query(el)
+        active_to_inactive_mapping.append(ind)
+
+    return active_ind, inactive_ind, active_to_inactive_mapping
+
+
+def make_tt_mirror(p, pupil_grid):
+    tt_modes = make_zernike_basis(2, p.primary_diameter, pupil_grid, starting_mode=2) # starting_mode=2 b/c noll indexing starts at 1 and we don't want to include piston
+    tt_modes = [mode / np.ptp(mode) for mode in tt_modes] # renormalize the amplitude of the modes to be between 0 and 1
+    tt_modes = ModeBasis(tt_modes, pupil_grid)
+    tt_mirror = DeformableMirror(tt_modes)
+    return tt_mirror
 
 def make_wfs(p, pupil_grid, wfs_grid):
+    '''
+    Make the WFS optics.
+    IMPORTANT: The WFS optics are returned as lambdas that overload the "forward" function since the Shack-Hartmann optics aren't "forwardable" in the same way the pyramid optics are for some reason.
+
+    Returns:
+        wfs: function
+            The WFS optics lambda function that propagates a wavefront.
+    '''
 
     if p.wfs_type == 'shack-hartmann':
-        wfs = None
-        raise NotImplementedError('Shack-Hartmann WFS not implemented yet')
+
+        magnifier = Magnifier(p.magnification)
+        sh_wfs = SquareShackHartmannWavefrontSensorOptics(pupil_grid.scaled(p.magnification), p.sh_f_number, p.num_lenslets, p.sh_diameter)
+        wfs = lambda wf: sh_wfs(magnifier(wf))
+
     elif p.wfs_type == 'pyramid':
         # the q value here needs to be at least 4 in testing
         # any lower, you get weird artifacts in the pwfs image
@@ -198,7 +269,7 @@ def make_wfs(p, pupil_grid, wfs_grid):
 
         # fast modulation method here introduces some artifacts in the final image that dont average out when binning... don't use for now!
         pyramid = ModulatedPyramidWavefrontSensorOptics(pyramid_optics, p.mod_lambd*p.wfs_wavelength/p.primary_diameter, num_steps=p.num_steps_modulation)
-        wfs = pyramid
+        wfs = lambda wf: pyramid.forward(wf)
 
     return wfs
 
@@ -242,6 +313,16 @@ def make_pyramid_pupil_mask(p, wfs_grid):
     pwfs_aperture = pwfs_aperture.astype(np.float64)
 
     return pwfs_aperture
+
+def make_shack_hartmann_pupil_mask(p, wfs_grid, oversize_factor=0.9):
+
+    aperture = make_keck_aperture(with_segment_gaps=False, with_spiders=False)
+    mask = aperture(wfs_grid.scaled(oversize_factor)) # oversize the grid so that the aperture is relatively smaller on the grid (oversized grid = fewer pixels across aperture)
+    oversized_secondary = make_circular_aperture(2.6*oversize_factor)
+    mask = np.logical_and(mask, np.logical_not(oversized_secondary(wfs_grid)))
+    mask = mask.astype(np.float64)
+
+    return mask
 
 def make_atmosphere(p):
     '''Creates the atmosphere model for the simulation.

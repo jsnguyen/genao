@@ -34,7 +34,7 @@ reconstruction_method = 'full_frame'
 
 [wfs]
 wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
-wfs_pixel_len = 240 # size of detector, pixels
+wfs_grid_len = 240 # size of detector, pixels
 distance_between_wfs_pupils = 120 # pixels
 diameter_of_wfs_pupils = 60 # pixels
 num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
@@ -49,7 +49,7 @@ add_noise = true
 
 [dm]
 modal_basis = 'zonal' # can be zernike or disc harmonics
-num_modes = 1936 # 44*44 for gpi tweeter
+num_modes = 1936 # 44*44 for gpi dm
 
 [sci]
 companion = false

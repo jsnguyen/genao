@@ -17,12 +17,11 @@ def main():
 
     # wavefront correction arm
     # TODO
-    # add better noise model, emccd noise?
+    # add actual integrated science images
     closed_loop(p)
 
     # science arm
     # TODO
-    # add noise
     # add planet rotating
     generate_science_data(p)
 

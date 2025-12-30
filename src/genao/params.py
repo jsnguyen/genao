@@ -30,6 +30,7 @@ class Params():
         self.aperture                     = params['telescope']['aperture'] # aperture type, either 'circular' or 'gemini'
         self.primary_diameter             = params['telescope']['primary_diameter'] # meters
         self.secondary_diameter           = params['telescope']['secondary_diameter'] # meters
+        self.f_number                     = params['telescope']['f_number'] # f-number of the telescope
         self.wfs_wavelength               = params['telescope']['wfs_wavelength'] # wavelength of light used by the wavefront sensor [meters]
         self.sci_wavelength               = params['telescope']['sci_wavelength'] # wavelength of light used by the science camera [meters]
         self.wfs_bandpass                 = params['telescope']['wfs_bandpass'] # bandpass of the wavefront sensor [meters]
@@ -56,20 +57,42 @@ class Params():
         self.reconstruction_method        = params['reconstruction']['reconstruction_method'] # reconstruction method
 
         self.wfs_type                     = params['wfs']['wfs_type'] # can be 'shack-hartmann' or 'pyramid'
-        self.wfs_pixel_len                = params['wfs']['wfs_pixel_len'] # size of detector in pixels
-        self.distance_between_wfs_pupils  = params['wfs']['distance_between_wfs_pupils'] # distance between the pupils of the phase screens
-        self.diameter_of_wfs_pupils       = params['wfs']['diameter_of_wfs_pupils'] # diameter of the pupils of the phase screens
-        self.num_steps_modulation         = params['wfs']['num_steps_modulation'] # number of steps in the modulation
-        self.pupil_mask_oversize_factor   = params['wfs']['pupil_mask_oversize_factor'] # oversize factor for the pupil mask
-        self.mod_lambd                    = params['wfs']['mod_lambd'] # number of lambda/D for the modulation radius
+        self.wfs_grid_len                = params['wfs']['wfs_grid_len'] # size of detector in pixels
+
+        if self.wfs_type == 'pyramid':
+            self.distance_between_wfs_pupils  = params['wfs']['distance_between_wfs_pupils'] # distance between the pupils of the phase screens
+            self.diameter_of_wfs_pupils       = params['wfs']['diameter_of_wfs_pupils'] # diameter of the pupils of the phase screens
+            self.num_steps_modulation         = params['wfs']['num_steps_modulation'] # number of steps in the modulation
+            self.pupil_mask_oversize_factor   = params['wfs']['pupil_mask_oversize_factor'] # oversize factor for the pupil mask
+            self.mod_lambd                    = params['wfs']['mod_lambd'] # number of lambda/D for the modulation radius
+        elif self.wfs_type == 'shack-hartmann':
+            self.sh_f_number                  = params['wfs']['sh_f_number']
+            self.num_lenslets                 = params['wfs']['num_lenslets']
+            self.sh_diameter                  = params['wfs']['sh_diameter'] # diameter of the pupils of the phase screens
+
+            # maybe add interpolation here later?
+            assert self.pupil_grid_len == self.wfs_grid_len, "pupil_grid_len and wfs_grid_len must be equal for Shack-Hartmann WFS"
+
         self.i_mag                        = params['wfs']['i_mag'] # intensity magnitude of the guide star
 
         self.camera_binning               = params['camera']['camera_binning'] # binning factgor for the camera
         self.emgain                       = params['camera']['emgain'] # emgain factor for the camera
         self.add_noise                    = params['camera']['add_noise'] # toggle for adding noise to the camera
+        self.emccd_dark_current           = params['camera']['emccd_dark_current'] # dark current for the camera
+        self.emccd_read_noise             = params['camera']['emccd_read_noise'] # read noise for the camera
 
         self.modal_basis                  = params['dm']['modal_basis'] # modal basis for the DM
-        self.num_modes                    = params['dm']['num_modes'] # number of modes for the DM
+        self.influence_function           = params['dm']['influence_function'] # influence function for the DM
+        self.dm_n                         = params['dm']['dm_n'] # number of actuators for the DM
+
+        if self.modal_basis == 'zonal':
+            self.num_modes = self.dm_n * self.dm_n
+            self.inactive_actuator_oversize = params['dm']['inactive_actuator_oversize']
+        else:
+            self.num_modes = params['dm']['num_modes'] # number of modes for the DM
+
+        if self.influence_function == 'gaussian':
+            self.dm_crosstalk                = params['dm']['dm_crosstalk'] # crosstalk for the DM
 
         self.companion                    = params['sci']['companion'] # toggle for companion
         self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
@@ -96,42 +119,10 @@ class Params():
         self.primary_diameter = params['telescope']['primary_diameter'] # meters
         self.secondary_diameter = params['telescope']['secondary_diameter'] # meters
 
-        # note that the emgain factor here is just what we set on the NUVU camera
-        # it does not correspond to the factor we are multiplying by!
-        # emgain * emgain_slope is the factor
-        self.emgain_slope = 0.07 # rough estimate from clarissa's data, units of [photoelectron multiplication factor / emgain setting]
-        self.emccd_dark_current = 0.008 # photoelectrons/pixel/sec
-        self.emccd_read_noise = 0.137 # photoelectrons/pixel
-
         self.zero_mag_flux_density_gemini_i = 1.39e-8 # W/m^2/micrometer for i-band Gemini
         self.zero_mag_flux_density_gemini_h = 1.16e-9 # W/m^2/micrometer for H-band Gemini
 
-        # obtained from gpipsfs! I changed the variable names
-        #self.tweeter_n = 48
-        self.tweeter_n = 44
-        self.tweeter_n_across_primary = 43.2
-        self.tweeter_actuator_spacing = self.primary_diameter/self.tweeter_n_across_primary
-        self.tweeter_crosstalk = 0.35 # this was the goal for original gpi
-
-        self.woofer_n = 9
-        self.woofer_n_across_primary = 43.2/5.5
-        self.woofer_actuator_spacing = self.primary_diameter/self.woofer_n_across_primary
-        self.woofer_crosstalk = 0.20 # measured in woofer DM acceptance tests
-
-        # below ones are not in gpi_globals
-        self.pupil_center_subapertures = 23
-        self.pupil_center_tweeter = 23.5
-        self.pupil_center_woofer = 4
-
-        self.n_subset_actuators = 64
-
-        # GPI values
-        self.f_number = 64
-        self.focal_length = 1 # focal length doesn't matter here, just set to 1 for simplicity
-
-        self.dead_actuators_indices = [188, 611, 1157, 1749] # GPI dead actuators indices (0-indexed)
-
-        self.fpm_lambd = 5.6 # 5.6 lambda/D DIAMETER for all the FPMs
+        self.dm_actuator_spacing = self.primary_diameter/self.dm_n
 
         # found this from a document somewhere on the google drive...
         self.filters = {'Y'  : {'cut_on' : 0.95e-6, 'cut_off' : 1.12e-6},
@@ -200,12 +191,13 @@ class Params():
         self.n_iter = int(self.total_time/self.dt)
         self.probe_amp = self.probe_amp_factor * self.wfs_wavelength
 
-        self.wfs_grid_diameter = self.distance_between_wfs_pupils/self.diameter_of_wfs_pupils * self.primary_diameter * 2 # extra factor of 2 b/c there's two pupils side by side (four total)
+        if self.wfs_type == 'pyramid':
+            self.wfs_grid_diameter = self.distance_between_wfs_pupils/self.diameter_of_wfs_pupils * self.primary_diameter * 2 # extra factor of 2 b/c there's two pupils side by side (four total)
+        if self.wfs_type == 'shack-hartmann':
+            self.wfs_grid_diameter = self.primary_diameter * self.oversize_factor
+            self.magnification = self.sh_diameter / self.primary_diameter
 
-        self.tweeter_spacing = self.primary_diameter/self.tweeter_n_across_primary
-        self.woofer_spacing = self.primary_diameter/self.woofer_n_across_primary
-
-        #self.dm_pupil_grid_diameter = self.n_subset_actuators/self.tweeter_n_across_primary * self.primary_diameter
+        self.dm_spacing = self.primary_diameter/self.dm_n
 
         self.sci_lambd = self.sci_wavelength/self.primary_diameter
         self.wfs_lambd = self.wfs_wavelength/self.primary_diameter
@@ -219,7 +211,7 @@ class Params():
                                    self.pupil_grid_len, 
                                    self.modal_basis, 
                                    self.num_modes, 
-                                   self.diameter_of_wfs_pupils,
+                                   self.wfs_grid_diameter,
                                    self.wfs_type]
 
         response_matrix_params_hash = [self.aperture,
@@ -228,19 +220,29 @@ class Params():
                                        self.reconstruction_method, 
                                        self.modal_basis, 
                                        self.num_modes, 
-                                       self.diameter_of_wfs_pupils,
-                                       self.num_steps_modulation,
+                                       self.wfs_grid_diameter,
                                        self.pupil_grid_len,
                                        self.camera_binning,
                                        self.probe_amp_factor,
                                        self.i_mag,
-                                       self.wfs_type]
+                                       self.wfs_type,
+                                       self.wfs_grid_len]
+
+        if self.wfs_type == 'pyramid':
+            response_matrix_params_hash.append(self.num_steps_modulation)
+
+        if self.modal_basis == 'zonal':
+            response_matrix_params_hash.append(self.inactive_actuator_oversize)
 
         reconstruction_matrix_params_hash = response_matrix_params_hash + [self.rcond]
 
-        response_image_filename_params_hash = [self.modal_basis,
+        response_image_filename_params_hash = [self.wfs_type,
+                                               self.wfs_grid_len,
                                                self.reconstruction_method,
+                                               self.modal_basis,
                                                self.num_modes]
+
+
 
         modal_basis_hash = self._get_xxhash_hash_params(modal_basis_params_hash)
         response_matrix_hash = self._get_xxhash_hash_params(response_matrix_params_hash)
@@ -250,7 +252,7 @@ class Params():
         self.modal_basis_filename = self.data_path_prefix / Path(f'modal_basis_{modal_basis_hash}.npy')
         self.response_matrix_filename = self.data_path_prefix / Path(f'response_matrix_{response_matrix_hash}.npy')
         self.reconstruction_matrix_filename = self.data_path_prefix / Path(f'reconstruction_matrix_{reconstruction_matrix_hash}.npy')
-        self.response_images_filename = self.data_path_prefix / Path(f'wfs_image_{response_image_hash}.fits')
+        self.response_images_filename = self.data_path_prefix / Path(f'response_image_{response_image_hash}.fits')
 
     def make_data_folders(self):
         ''' Create the data folders if they don't exist. If they do exist, raise an error unless overwrite is True.

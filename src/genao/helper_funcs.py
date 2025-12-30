@@ -91,7 +91,7 @@ def fast_plot_sim(args):
             dm_surf:     The deformable mirror surface.
             wfs_img:     The wavefront sensor image.
             psf:         The point spread function image. (No coronagraph.)
-            coro_psf:    The coronagraphic point spread function image.
+            tt_surf:     The tip-tilt surface.
             times:       Array of time values for the strehl ratio plot.
             strehls:     Array of strehl ratio values.
             max_time:    The maximum time value for the strehl ratio plot.
@@ -102,17 +102,13 @@ def fast_plot_sim(args):
         None
     '''
 
-    i, dm_surf, wfs_img, psf, coro_psf, times, strehls, max_time, save_folder, save_name = args
+    i, dm_surf, wfs_img, psf, tt_surf, times, strehls, max_time, save_folder, save_name = args
 
     size=(300, 300)
-    #img_atmo = fp.imshow(atmos_phase, size=size, vmin=-10e-6, vmax=10e-6)
     img_dm   = fp.imshow(dm_surf, vmin=-5e-6, vmax=5e-6, size=size)
     img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=4, size=size)
-    #img_psf  = fp.imshow(psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
-    #img_coro_psf  = fp.imshow(coro_psf, log_scale=True, vmin=1e-9, vmax=1e-4, size=size)
     img_psf  = fp.imshow(psf, log_scale=False, vmin=0, vmax=1e-4, size=size)
-    img_coro_psf  = fp.imshow(coro_psf, log_scale=False, vmin=0, vmax=1e-4, size=size)
- 
+    img_tt   = fp.imshow(tt_surf, log_scale=False, vmin=-5e-6, vmax=5e-6, size=size)
     img_strehl = fp.plot(times, strehls, size=(600,600), x_min=0, x_max=max_time, y_min=0, y_max=1)
 
     draw = ImageDraw.Draw(img_strehl)
@@ -120,11 +116,9 @@ def fast_plot_sim(args):
     draw.text((10, 0),f"{strehls[-1]:.3f}",(255), font=font)
 
     a = np.hstack([img_dm, img_wfs])
-    b = np.hstack([img_psf, img_coro_psf])
+    b = np.hstack([img_psf, img_tt])
     c = np.vstack([a, b])
     imgs = np.hstack([c, img_strehl])
-
-    #imgs = map_value_to_color(imgs)
 
     imgs_comb = Image.fromarray(imgs)
     save_path = save_folder / f'{save_name}_{i:04}.png'
@@ -348,7 +342,7 @@ def save_fits(filename, arr):
         None
     '''
     print(f'Saving -> {filename}')
-    fits.writeto(filename.with_suffix('.fits'), arr)
+    fits.writeto(filename.with_suffix('.fits'), arr, overwrite=True)
 
 def radial_statistics(data, annulus_width=1, mode='mean'):
     ''' Compute the radial average or radial standard deviation of a 2D numpy array (image) about its center, with control over the annulus width. The computation is done using masks for the annuli.
@@ -369,6 +363,7 @@ def radial_statistics(data, annulus_width=1, mode='mean'):
         radii : numpy.ndarray
             The corresponding radius values for each annulus.
     '''
+
     if mode not in ['mean', 'std']:
         raise ValueError("Invalid mode. Choose 'mean' or 'std'.")
 
