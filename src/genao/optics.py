@@ -6,9 +6,13 @@ from scipy import constants
 from scipy.spatial import KDTree
 from astropy.io import fits
 
+from astropy import units as u
+from astropy.coordinates import EarthLocation, AltAz, SkyCoord
+
 from hcipy import *
 from genao.helper_funcs import *
 from genao.kl_modes import *
+from genao.adjustable_infinite_atmospheric_layer import AdjustableInfiniteAtmosphericLayer
 
 def make_gemini_aperture():
     '''Creates the Gemini North aperture with spiders.
@@ -66,7 +70,14 @@ def make_grids(p):
     pupil_grid = make_pupil_grid(p.pupil_grid_len, diameter=p.primary_diameter*p.oversize_factor)
     wfs_grid = make_pupil_grid(p.wfs_grid_len, diameter=p.wfs_grid_diameter)
 
-    focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.sci_lambd)
+    if p.fixed_angular_size:
+        q = 1/(p.plate_scale/p.sci_lambd)
+        num_airy = p.angular_size / p.sci_lambd
+        p.focal_grid_len = int(q * num_airy * 2) # times 2 b/c focal_n_lambd is radius
+        focal_grid = make_focal_grid(q=q, num_airy=num_airy, spatial_resolution=p.sci_lambd)
+    else:
+        focal_grid = make_focal_grid(q=p.focal_resolution, num_airy=p.focal_n_lambd, spatial_resolution=p.sci_lambd)
+
     prop = FraunhoferPropagator(pupil_grid, focal_grid)
 
     return pupil_grid, wfs_grid, focal_grid, prop
@@ -87,6 +98,22 @@ def make_telescope_aperture(p, pupil_grid):
     telescope_aperture = evaluate_supersampled(aperture_generator, pupil_grid, p.supersample)
 
     return telescope_aperture, aperture_generator, aperture_generator_no_spiders
+
+def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle):
+
+    companion_angle = np.deg2rad(companion_angle)
+
+    if p.fixed_angular_size:
+        sep_x = p.companion_angular_separation / p.sci_lambd * np.cos(companion_angle)
+        sep_y = p.companion_angular_separation / p.sci_lambd * np.sin(companion_angle)
+    else:
+        sep_x = p.companion_angular_separation * np.cos(companion_angle)
+        sep_y = p.companion_angular_separation * np.sin(companion_angle)
+
+    e_companion = telescope_aperture * np.exp(2j * np.pi * (pupil_grid.x * 2*sep_x + pupil_grid.y * 2*sep_y) / p.primary_diameter)
+    companion_wf = Wavefront(e_companion, p.sci_wavelength)
+    companion_wf.total_power = 1 * p.companion_relative_power
+    return companion_wf
 
 def make_wavefronts(p, pupil_grid, telescope_aperture):
     '''Creates all the wavefronts for the simulation
@@ -121,12 +148,6 @@ def make_wavefronts(p, pupil_grid, telescope_aperture):
     sci_wf.total_power = 1
 
     sci_wfs.append(sci_wf)
-
-    if p.companion:
-        e_companion = telescope_aperture * np.exp(2j * np.pi * pupil_grid.x * 2*p.companion_angular_separation/p.primary_diameter)
-        companion_wf = Wavefront(e_companion, p.sci_wavelength)
-        companion_wf.total_power = 1 * p.companion_relative_power
-        sci_wfs.append(companion_wf)
 
     # convert wavelength to micrometers
     light_collecting_area = np.pi*(np.square(p.primary_diameter/2) - np.square(p.secondary_diameter/2)) # For Gemini North, ignore the spider vanes b/c they're pretty thin
@@ -354,7 +375,7 @@ def make_atmosphere(p):
 
         layers = []
         for h, wv, cn in zip(heights, wind_vector, integrated_cn_squared):
-            layers.append(InfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h))
+            layers.append(AdjustableInfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h, use_interpolation=p.use_interpolation))
 
     atmos = MultiLayerAtmosphere(layers, scintillation=p.scintillation)
 
@@ -386,11 +407,9 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     speeds = np.array([6.7, 13.9, 20.8, 29.0, 29.0, 29.0, 29.0])
     outer_scales = np.array([20, 20, 20, 20, 20, 20, 20])
 
-    angle_generator = np.random.default_rng(seed=p.seed)
-
     velocities = []
     for el in speeds:
-        angle = angle_generator.uniform(0, 2 * np.pi)
+        angle = p.rng.uniform(0, 2 * np.pi)
         velocities.append(el * np.array([np.cos(angle), np.sin(angle)]))
 
     integrated_cn_squared = Cn_squared_from_fried_parameter(r0, wavelength=500e-9)
@@ -398,6 +417,6 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
 
     layers = []
     for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
-        layers.append(InfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2))
+        layers.append(AdjustableInfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, use_interpolation=p.use_interpolation))
 
     return layers

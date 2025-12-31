@@ -21,9 +21,10 @@ chromatic = false
 close_loop = true
 freq = 1000 # Hz
 start_delay = 0.0 # sec
-total_time = 1.0 # sec
+total_time = 600.0 # sec
 leakage = 0.01 # fraction less than 1
-gain = 1 # fraction less than 1
+gain = 0.65 # fraction less than 1
+use_latency = false # this is pretty slow, also needs interpolation on
 latency = 400e-6 # sec
 
 [probe]
@@ -76,9 +77,23 @@ inactive_actuator_oversize = 0.9
 #num_modes = 1000 
 
 [sci]
-companion = false
-companion_relative_power = 1e-3
-companion_angular_separation = 4 # units of lambda/D
+companion = true
+companion_relative_power = 1e-2
+#companion_angular_separation = 5 # units of lambda/D
+companion_pa = 0 # degrees
+latitude = 20.0 # decimal degrees
+dec = 30.0 # decimal degrees
+
+itime = 0.17 # integration time in seconds
+coadds = 30 # number of coadds
+
+fixed_angular_size = true # if true, science images will have fixed angular size
+angular_size = 1.0 # arcseconds
+plate_scale = 0.01 # arcseconds/pixel
+companion_angular_separation = 0.25 # radial separation in arcseconds
+
+read_noise = 50 # photoelectrons/pixel
+dark_current = 0.1 # photoelectrons/pixel/sec
 
 [atmosphere]
 seed = 10
@@ -86,6 +101,11 @@ seed = 10
 atmo_model = 'keck' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
 scintillation = false
 r0 = 0.15 # meters
+use_interpolation = false # interpolation slows down the simulation by a factor of 3, unless very high winds, probably okay
+
+[pointing]
+use_telescope_pointing_model = true
+starting_altitude = 70.0 # decimal degrees
 
 [output]
 data_save_folder  = "sim"
@@ -93,6 +113,12 @@ frame_save_folder = "sim"
 frame_save_name   = "sim"
 video_save_name   = "sim"
 chunksize = 4096
-average_chunks = false
-use_shared_memory = true
 overwrite = true
+use_gpu = true
+
+[save]
+save_atmo_phase = false
+save_tt = false
+save_dm = false
+save_wfs_image = false
+do_science_arm = true

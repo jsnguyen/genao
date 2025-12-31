@@ -15,18 +15,21 @@ def main():
     # calibration step
     probe_modal_response(p)
 
-    # wavefront correction arm
     # TODO
-    # add actual integrated science images
-    closed_loop(p)
+    # fix photoelectron scaling
+    # add noise into final science frames
+    # at some point clean up parameters??? need a guide on how to configure
+    # gpu acceleration?
+    # think about latency more
+    # can probably speed up the atmosphere evolution
+    # ncpa?
+    full_simulation_closed_loop(p)
 
     # science arm
-    # TODO
-    # add planet rotating
-    generate_science_data(p)
+    #generate_science_data(p)
 
     # plotting diagnostics
-    make_closed_loop_plots(p)
+    #make_closed_loop_plots(p)
 
 if __name__=='__main__':
     main()

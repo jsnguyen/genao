@@ -9,6 +9,8 @@ from hcipy import *
 
 import flashplot as fp
 
+arcsec_to_rad = np.pi / 180 / 3600
+
 def map_value_to_color(value, colormap='viridis'):
     ''' Maps a scalar value of 0 to 255 to an RGB color using a specified colormap.
     
@@ -493,3 +495,97 @@ def crop_image(image, target_size):
         cropped_image = image[start_y:start_y + target_height, start_x:start_x + target_width, :]
 
     return cropped_image
+
+def decimal_hours_to_radians(decimal_hours):
+    return np.deg2rad(decimal_hours * 360 / 24)
+
+def get_ha_for_elevation(lat, dec, alt):
+    '''
+    Returns the hour angle in decimal hours.
+
+    Args:
+        lat (float): Latitude in degrees.
+        dec (float): Declination in degrees.
+        alt(float): Altitude in degrees.
+
+    Returns:
+
+        float: Hour angle in decimal hours.
+    '''
+
+    # Convert degrees to radians
+    lat_r = np.deg2rad(lat)
+    dec_r = np.deg2rad(dec)
+    alt_r = np.deg2rad(alt)
+    
+    # Calculate cos(h)
+    cos_h = (np.sin(alt_r) - np.sin(lat_r) * np.sin(dec_r)) / (np.cos(lat_r) * np.cos(dec_r))
+    
+    # Check if the elevation is even reachable for this star/latitude
+    if not (-1 <= cos_h <= 1):
+        raise ValueError("Target elevation is never reached by this object.")
+    
+    return np.rad2deg(np.acos(cos_h)) / 360 * 24
+
+def get_parallactic_angle(ha, lat, dec):
+    '''
+    Returns the parallactic angle in degrees.
+
+    Args:
+        ha (float): Hour angle in decimal hours.
+        lat (float): Latitude in degrees.
+        dec (float): Declination in degrees.
+
+    Returns:
+
+        float: Parallactic angle in degrees.
+    '''
+
+    h = decimal_hours_to_radians(ha)
+    phi = np.deg2rad(lat)
+    d = np.deg2rad(dec)
+    
+    return np.rad2deg(np.arctan2(np.sin(h), np.tan(phi)*np.cos(d) - np.sin(d)*np.cos(h)))
+
+def get_altitude(ha, lat, dec):
+    '''
+    Returns the altitude in degrees.
+
+    Args:
+        ha (float): Hour angle in decimal hours.
+        lat (float): Latitude in degrees.
+        dec (float): Declination in degrees.
+
+    Returns:
+
+        float: Altitude in degrees.
+    '''
+
+    h = decimal_hours_to_radians(ha)
+    phi = np.deg2rad(lat)
+    d = np.deg2rad(dec)
+    
+    return np.rad2deg(np.arcsin(np.sin(phi)*np.sin(d) + np.cos(phi)*np.cos(d)*np.cos(h)))
+
+def get_azimuth(lat, dec, alt):
+    '''
+    Returns the azimuth in degrees.
+
+    Args:
+        lat (float): Latitude in degrees.
+        dec (float): Declination in degrees.
+        alt (float): Altitude in degrees.
+
+    Returns:
+
+        float: Azimuth in degrees.
+    '''
+
+    lat = np.deg2rad(lat)
+    d = np.deg2rad(dec)
+    a = np.deg2rad(alt)
+    
+    return np.rad2deg(np.arccos((np.sin(d) - np.sin(a)*np.sin(lat))/(np.cos(a)*np.cos(lat))))
+
+def get_airmass(zenith_angle):
+    return 1/np.cos(np.deg2rad(zenith_angle))

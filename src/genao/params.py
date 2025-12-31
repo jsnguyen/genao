@@ -49,6 +49,7 @@ class Params():
         self.total_time                   = params['loop']['total_time'] # total time to run the simulation [seconds]
         self.leakage                      = params['loop']['leakage'] # leakage factor for the integrator
         self.gain                         = params['loop']['gain'] # gain for the integrator
+        self.use_latency                  = params['loop']['use_latency'] # toggle for using latency
         self.latency                      = params['loop']['latency'] # latency of the integrator
 
         self.probe_amp_factor             = params['probe']['probe_amp_factor'] # probe amplitude factor (times wfs wavelength)
@@ -95,22 +96,54 @@ class Params():
             self.dm_crosstalk                = params['dm']['dm_crosstalk'] # crosstalk for the DM
 
         self.companion                    = params['sci']['companion'] # toggle for companion
-        self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
-        self.companion_angular_separation = params['sci']['companion_angular_separation'] # angular separation of the companion
+
+        if self.companion:
+            self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
+            self.companion_angular_separation = params['sci']['companion_angular_separation'] # angular separation of the companion
+            self.companion_pa                 = params['sci']['companion_pa'] # companion position angle
+            self.dec                          = params['sci']['dec'] # declination
+            self.latitude                     = params['sci']['latitude'] # latitude
+
+        self.itime                        = params['sci']['itime'] # integration time [seconds]
+        self.coadds                       = params['sci']['coadds'] # number of coadds
+        self.fixed_angular_size           = params['sci']['fixed_angular_size'] # toggle for fixed angular size
+
+        if self.fixed_angular_size:
+            self.angular_size                 = params['sci']['angular_size'] # angular size of the science image [arcseconds]
+            self.plate_scale                  = params['sci']['plate_scale'] # plate scale [arcseconds/pixel]
+
+            self.plate_scale = self.plate_scale * arcsec_to_rad  # convert plate scale from arcsec/px to rad/px
+            self.angular_size = self.angular_size * arcsec_to_rad # convert angular size from arcsec to rad
+            self.companion_angular_separation = self.companion_angular_separation * arcsec_to_rad # convert companion angular separation from arcsec to rad
+        
+        self.sci_read_noise                   = params['sci']['read_noise'] # read noise [photoelectrons/pixel]
+        self.sci_dark_current                 = params['sci']['dark_current'] # dark current [photoelectrons/pixel/sec]
 
         self.seed                         = params['atmosphere']['seed'] # seed for the atmosphere
         self.atmo_model                   = params['atmosphere']['atmo_model'] # atmosphere model
         self.scintillation                = params['atmosphere']['scintillation'] # toggle for scintillation
         self.r0                           = params['atmosphere']['r0'] # Fried parameter [meters]
+        self.use_interpolation            = params['atmosphere']['use_interpolation'] # toggle for using interpolation
+
+        self.rng = np.random.default_rng(self.seed)
+
+        self.use_telescope_pointing_model = params['pointing']['use_telescope_pointing_model']
+        if self.use_telescope_pointing_model:
+            self.starting_altitude = params['pointing']['starting_altitude'] # starting altitude [degrees]
 
         self._data_save_folder            = self.data_path_prefix / params['output']['data_save_folder']
         self._frame_save_folder           = self.frame_path_prefix / params['output']['frame_save_folder']
         self.frame_save_name              = params['output']['frame_save_name'] # prefix for the frame files
         self.video_save_name              = params['output']['video_save_name'] # name of the output video file
         self.chunksize                    = params['output']['chunksize'] # number of frames to save in each chunk
-        self.average_chunks               = params['output']['average_chunks'] # number of chunks to average when saving
-        self.use_shared_memory            = params['output']['use_shared_memory'] # toggle for using shared memory (not completely working yet)
         self.overwrite                    = params['output']['overwrite'] # toggle for overwriting existing data
+        self.use_gpu                      = params['output']['use_gpu'] # toggle for using GPU (not completely working yet)
+
+        self.save_atmo_phase              = params['save']['save_atmo_phase'] # toggle for saving atmosphere phase
+        self.save_tt                      = params['save']['save_tt'] # toggle for saving TT
+        self.save_dm                      = params['save']['save_dm'] # toggle for saving DM
+        self.save_wfs_image               = params['save']['save_wfs_image'] # toggle for saving WFS image
+        self.do_science_arm               = params['save']['do_science_arm'] # toggle for separate science processing
 
         self.sci_wls = None # Science wavelengths to run simulatino on (if chromatic is True)
 
@@ -181,6 +214,10 @@ class Params():
 
         hash_str = '_'.join([str(p) for p in hash_params])
         return xxhash.xxh64(hash_str.encode()).hexdigest()
+
+    def compatibility_check(self):
+        if self.use_latency and self.use_interpolation:
+            raise ValueError('Cannot use latency and atmosphere interpolation at the same time')
 
     # can change this to setter/getters at some point...
     def derive_quantities(self):
