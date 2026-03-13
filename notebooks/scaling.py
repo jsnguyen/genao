@@ -26,14 +26,18 @@ def _():
     from pathlib import Path
     import matplotlib.pyplot as plt
     import numpy as np
-    return np, plt
+    from tqdm import tqdm
+    return Path, np, plt, tqdm
 
 
 @app.cell
 def _():
     import hcipy as hp
     from scipy.spatial import KDTree
-    return KDTree, hp
+    from astropy.io import fits
+    from matplotlib.colors import LogNorm
+    import cmasher as cmr
+    return KDTree, LogNorm, cmr, fits, hp
 
 
 @app.cell
@@ -97,13 +101,42 @@ def _(hp):
 
 
 @app.cell
-def _(hp):
-    hp.imshow_field()
-    return
+def _(Path, fits):
+    data_folder = Path('../data/sim copy/')
+
+    frames = []
+    for fn in sorted(data_folder.glob('*.fits')):
+        data = fits.getdata(fn)
+        frames.append(data)
+
+
+    return data_folder, frames
 
 
 @app.cell
-def _():
+def _(LogNorm, cmr, data_folder, frames, plt, tqdm):
+    def _():
+        for i,f in tqdm(enumerate(frames), total=len(frames)):
+
+            if i % 3 == 0:
+                fig, ax = plt.subplots(figsize=(5,5))
+                plate_scale = 0.01
+                extent = [-f.shape[1]//2*plate_scale, f.shape[1]//2*plate_scale, -f.shape[0]//2*plate_scale, f.shape[0]//2*plate_scale]
+                im = ax.imshow(f, norm=LogNorm(vmin=1e3, vmax=1e6), cmap=cmr.copper, extent=extent)
+
+                ax.set_xlim(-0.6, 0.6)
+                ax.set_ylim(-0.6, 0.6)
+
+                ax.set_title('H-band NIRC2-like PSF')
+                fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label='Photoelectrons')
+                plt.grid(False)
+                plt.savefig(data_folder / f'frame_{i:>04}.png', bbox_inches='tight', dpi=300)
+                plt.close()
+
+        return
+
+
+    _()
     return
 
 

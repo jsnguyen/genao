@@ -2,7 +2,6 @@ import importlib.resources
 from multiprocessing import Pool
 
 import numpy as np
-from scipy import constants 
 from scipy.spatial import KDTree
 from astropy.io import fits
 
@@ -21,7 +20,7 @@ def make_gemini_aperture():
 
     Returns:
         A field generator function that takes in a grid and returns the aperture function on that grid.
-    
+
     '''
     primary_diameter = 7.701  # meter
     secondary_diameter = 1.2968
@@ -90,7 +89,7 @@ def make_telescope_aperture(p, pupil_grid):
         aperture_generator = make_circular_aperture(p.primary_diameter)
         aperture_generator_no_spiders = aperture_generator
     elif p.aperture == 'keck':
-        aperture_generator = make_keck_aperture()
+        aperture_generator = make_keck_aperture(gap_padding=6) # gap padding affects the strength of diffraction features far out. larger grid can reduce needed gap padding, but they still need to be large enough to avoid aliasing
         aperture_generator_no_spiders = make_keck_aperture(with_spiders=False, with_segment_gaps=False)
     else:
         raise ValueError('Only \"gemini\" and \"circular\" apertures are supported currently')
@@ -99,7 +98,7 @@ def make_telescope_aperture(p, pupil_grid):
 
     return telescope_aperture, aperture_generator, aperture_generator_no_spiders
 
-def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle):
+def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle, sci_wf):
 
     companion_angle = np.deg2rad(companion_angle)
 
@@ -112,14 +111,15 @@ def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle)
 
     e_companion = telescope_aperture * np.exp(2j * np.pi * (pupil_grid.x * 2*sep_x + pupil_grid.y * 2*sep_y) / p.primary_diameter)
     companion_wf = Wavefront(e_companion, p.sci_wavelength)
-    companion_wf.total_power = 1 * p.companion_relative_power
+    companion_wf.total_power = sci_wf.total_power * p.companion_relative_power
+
     return companion_wf
 
 def make_wavefronts(p, pupil_grid, telescope_aperture):
     '''Creates all the wavefronts for the simulation
-    
+
     The science wavefront is normalized to 1 total power so that you can simply rescale it later.
-    
+
     To change the magnitude of the guide star, change the i_mag parameter in the parameters file which will affect the wfs_wf total power. Relevant parameters include the wfs_bandpass, throughput, and zero_mag_flux_density_gemini_i.
 
     Zero mag flux density is taken from here: https://www.gemini.edu/observing/resources/magnitudes-and-fluxes
@@ -149,17 +149,8 @@ def make_wavefronts(p, pupil_grid, telescope_aperture):
 
     sci_wfs.append(sci_wf)
 
-    # convert wavelength to micrometers
-    light_collecting_area = np.pi*(np.square(p.primary_diameter/2) - np.square(p.secondary_diameter/2)) # For Gemini North, ignore the spider vanes b/c they're pretty thin
-
-    # emgain part here is kinda hacky
-    #wfs_zero_mag_power = p.emgain * p.emgain_slope * p.zero_mag_flux_density_gemini_i * (p.wfs_wavelength*1e6) * light_collecting_area
-    wfs_zero_mag_power = p.zero_mag_flux_density_gemini_i * (p.wfs_bandpass*1e6) * light_collecting_area
-    wfs_zero_mag_photon_rate = wfs_zero_mag_power / (constants.h*constants.c/p.wfs_wavelength) # units of photons/s
-    
-    wfs_wf.total_power = wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5)) * p.throughput
-
-    #wfs_wf.total_power = 1
+    wfs_wf.total_power = p.wfs_zero_mag_photon_rate * np.power(10, p.i_mag / (-2.5)) * p.throughput
+    sci_wf.total_power = p.sci_zero_mag_photon_rate * np.power(10, p.band_mag / (-2.5)) * p.throughput
 
     return wfs_wf, sci_wfs
 
@@ -181,7 +172,7 @@ def make_dm(p, pupil_grid, aperture_generator):
 
         elif p.modal_basis == 'disk':
             dm_modes = make_disk_harmonic_basis(pupil_grid, p.num_modes, p.primary_diameter, 'neumann')
-        
+
         elif p.modal_basis == 'kl':
             dm_modes = make_kl_basis(pupil_grid, p.pupil_grid_len, p.num_modes, p.primary_diameter, p.secondary_diameter)
 
@@ -201,7 +192,7 @@ def make_dm(p, pupil_grid, aperture_generator):
 
         dm_modes = [mode / np.ptp(mode) for mode in dm_modes] # renormalize the amplitude of the modes to be between 0 and 1
         save_arr(p.modal_basis_filename, dm_modes)
-        
+
         shaped_modes = np.array([mode.shaped for mode in dm_modes])
         save_fits(p.modal_basis_filename.with_suffix('.fits'), shaped_modes)
 
@@ -250,7 +241,7 @@ def make_active_to_inactive_mapping(p, pupil_grid, zonal_basis, aperture_generat
         else:
             inactive_ind.append(i)
             inactive_pos.append(coords)
-        
+
     active_to_inactive_mapping = []
     for el in inactive_pos:
         tree = KDTree(active_pos)
@@ -368,14 +359,14 @@ def make_atmosphere(p):
         r0 = 0.15
         wind_speed = [5, 10, 20]
         wind_direction = [0, np.pi/4, np.pi]
-        integrated_cn_squared = np.array([0.7,0.25,0.05]) * Cn_squared_from_fried_parameter(r0, wavelength=550e-9) 
+        integrated_cn_squared = np.array([0.7,0.25,0.05]) * Cn_squared_from_fried_parameter(r0, wavelength=550e-9)
         L0 = 30
 
         wind_vector = [force * np.array([np.cos(angle), np.sin(angle)]) for force, angle in zip(wind_speed, wind_direction)]
 
         layers = []
         for h, wv, cn in zip(heights, wind_vector, integrated_cn_squared):
-            layers.append(AdjustableInfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h, use_interpolation=p.use_interpolation))
+            layers.append(AdjustableInfiniteAtmosphericLayer(pupil_grid, cn, L0, wv, h, use_interpolation=p.use_interpolation, seed=p.seed))
 
     atmos = MultiLayerAtmosphere(layers, scintillation=p.scintillation)
 
@@ -383,7 +374,7 @@ def make_atmosphere(p):
 
 def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     '''Creates a multi-layer atmosphere for Keck Observatory.
-    
+
     *** There was a bug in the original HCIpy implementation of this, this is the updated version! ***
 
     Modified from original HCIpy version to do random wind directions and use a numpy generator object.
@@ -417,6 +408,22 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
 
     layers = []
     for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
-        layers.append(AdjustableInfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, use_interpolation=p.use_interpolation))
+        layers.append(AdjustableInfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, use_interpolation=p.use_interpolation, seed=p.seed))
 
     return layers
+
+def generate_ncpa_phase_apodizer(p, input_grid):
+    '''Generates the NCPA phase apodizer for the telescope.'''
+
+    ncpa_modes = make_zernike_basis(p.n_ncpa_modes, p.primary_diameter, input_grid, starting_mode=2) # no piston
+
+    ncpa_coeffs = p.rng.uniform(size=p.n_ncpa_modes)
+    ncpa_phase = np.dot(ncpa_coeffs, ncpa_modes)
+    ncpa_phase = ncpa_phase / rms(ncpa_phase)
+    ncpa_phase = ncpa_phase * p.ncpa_level
+    ncpa_phase = ncpa_phase * (2*np.pi / p.sci_wavelength) # ncpa level is in meters, so we need to convert to radians
+
+    return PhaseApodizer(Field(ncpa_phase, input_grid))
+
+def rms(arr):
+    return np.sqrt(np.mean(np.square(arr)))

@@ -4,15 +4,15 @@ primary_diameter = 10.95 # meters
 secondary_diameter = 0.870 # meters
 f_number = 64
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
-sci_wavelength = 1.631e-6 # 1.631 micrometers
+sci_wavelength = 1.633e-6 # 1.631 micrometers
 wfs_bandpass = 300e-9 # 300 nanometers
-sci_bandpass = 1 # might need this later
+sci_bandpass = 0.296e-6 # might need this later
 pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
 aperture_len = 240 # pixels, size of the aperture in pixels
 focal_resolution = 4 # the focal plane resolution, pixels per lambda/D
 focal_n_lambd = 16 # the spatial extent of the focal plane image in units of # of lambda/D 
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
-throughput = 1.0 # estimate...
+throughput = 0.2 # estimate...
 chromatic = false
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
@@ -21,9 +21,11 @@ chromatic = false
 close_loop = true
 freq = 1000 # Hz
 start_delay = 0.0 # sec
-total_time = 600.0 # sec
+total_time = 0.2 # sec
+burn_in_time = 0.0 # sec
 leakage = 0.01 # fraction less than 1
 gain = 0.65 # fraction less than 1
+
 use_latency = false # this is pretty slow, also needs interpolation on
 latency = 400e-6 # sec
 
@@ -41,9 +43,8 @@ sh_f_number = 50 # f-number of the resized beam for the Shack-Hartmann WFS
 num_lenslets = 40 # 40 lenslets along one diameter
 sh_diameter = 5e-3 # m
 pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
-i_mag = -3 # I-band magnitude
+i_mag = 7.0 # I-band magnitude
 
-#[wfs]
 #wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
 #wfs_grid_len = 240 # size of detector, pixels
 #distance_between_wfs_pupils = 120 # pixels
@@ -57,7 +58,7 @@ i_mag = -3 # I-band magnitude
 camera_binning = 1
 emgain = 1
 add_noise = true
-emccd_dark_current = 0.001 # photoelectrons/pixel/sec
+emccd_dark_current = 0.01 # photoelectrons/pixel/sec
 emccd_read_noise = 0.4 # photoelectrons/pixel
 
 [dm]
@@ -78,14 +79,15 @@ inactive_actuator_oversize = 0.9
 
 [sci]
 companion = true
-companion_relative_power = 1e-2
+companion_relative_power = 1e-4
 #companion_angular_separation = 5 # units of lambda/D
 companion_pa = 0 # degrees
 latitude = 20.0 # decimal degrees
 dec = 30.0 # decimal degrees
-
+band_mag = 8.0 # magnitude
 itime = 0.17 # integration time in seconds
-coadds = 30 # number of coadds
+coadds = 100 # number of coadds
+sky_background_level = 13.8 # mag/sq_arcsec sky background magnitude h-band
 
 fixed_angular_size = true # if true, science images will have fixed angular size
 angular_size = 1.0 # arcseconds
@@ -105,7 +107,12 @@ use_interpolation = false # interpolation slows down the simulation by a factor 
 
 [pointing]
 use_telescope_pointing_model = true
-starting_altitude = 70.0 # decimal degrees
+starting_altitude = 80.0 # decimal degrees
+
+[optics]
+use_ncpa = true
+ncpa_level = 100e-9
+n_ncpa_modes = 100
 
 [output]
 data_save_folder  = "sim"
@@ -114,11 +121,7 @@ frame_save_name   = "sim"
 video_save_name   = "sim"
 chunksize = 4096
 overwrite = true
-use_gpu = true
 
 [save]
-save_atmo_phase = false
-save_tt = false
-save_dm = false
-save_wfs_image = false
+save_telemetry = true
 do_science_arm = true

@@ -1,0 +1,127 @@
+[telescope]
+aperture = 'keck'
+primary_diameter = 10.95 # meters
+secondary_diameter = 0.870 # meters
+f_number = 64
+wfs_wavelength = 0.747e-6 # 0.747 micrometers
+sci_wavelength = 1.633e-6 # 1.631 micrometers
+wfs_bandpass = 300e-9 # 300 nanometers
+sci_bandpass = 0.296e-6 # might need this later
+pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
+aperture_len = 240 # pixels, size of the aperture in pixels
+focal_resolution = 4 # the focal plane resolution, pixels per lambda/D
+focal_n_lambd = 16 # the spatial extent of the focal plane image in units of # of lambda/D 
+supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
+throughput = 0.2 # estimate...
+chromatic = false
+
+# note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
+
+[loop]
+close_loop = true
+freq = 1000 # Hz
+start_delay = 0.0 # sec
+total_time = 1.0 # sec
+burn_in_time = 1.0 # sec
+leakage = 0.01 # fraction less than 1
+gain = 0.65 # fraction less than 1
+
+use_latency = false # this is pretty slow, also needs interpolation on
+latency = 400e-6 # sec
+
+[probe]
+probe_amp_factor = 0.1 # percentage of wfs_wavelength to use as probes for DM
+
+[reconstruction]
+rcond = 0.1 # condition for solving reconstruction matrix, percentage
+reconstruction_method = 'full_frame'
+
+[wfs]
+wfs_type = 'shack-hartmann' # can be 'shack-hartmann' or 'pyramid'
+wfs_grid_len = 256 # size of detector, pixels
+sh_f_number = 50 # f-number of the resized beam for the Shack-Hartmann WFS
+num_lenslets = 40 # 40 lenslets along one diameter
+sh_diameter = 5e-3 # m
+pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
+i_mag = 5.0 # I-band magnitude
+
+#wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
+#wfs_grid_len = 240 # size of detector, pixels
+#distance_between_wfs_pupils = 120 # pixels
+#diameter_of_wfs_pupils = 120 # pixels
+#num_steps_modulation = 8 # number of steps in modulation circle, this should be higher, but 8 kinda works for now
+#pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
+#mod_lambd = 3 # factor of lambda/D for the modulation radius
+#i_mag = 0 # I-band magnitude
+
+[camera]
+camera_binning = 1
+emgain = 1
+add_noise = true
+emccd_dark_current = 0.01 # photoelectrons/pixel/sec
+emccd_read_noise = 0.4 # photoelectrons/pixel
+
+[dm]
+modal_basis = 'zonal' # can be zernike or disc harmonics
+influence_function = 'xinetics' # only applies to zonal modal basis
+dm_n = 21
+dm_crosstalk = 0.2 # only applicable to gaussian influence functions
+
+# affects the dms that we consider active vs inactive
+# percentage oversize of the pupil on the pyramid, smaller zooms in on the grid, making the aperture larger
+# for higher resolution DMs, this should be smaller (i think)
+inactive_actuator_oversize = 0.9
+
+# number of modes for reconstruction, only needs to be specified if the modal basis is not zonal
+# num_modes if zonal is set by dm_n * dm_n
+#modal_basis = 'zernike' # can be zernike or disc harmonics
+#num_modes = 1000 
+
+[sci]
+companion = true
+companion_relative_power = 1e-4
+#companion_angular_separation = 5 # units of lambda/D
+companion_pa = 0 # degrees
+latitude = 20.0 # decimal degrees
+dec = 30.0 # decimal degrees
+band_mag = 8.0 # magnitude
+itime = 0.17 # integration time in seconds
+coadds = 10 # number of coadds
+sky_background_level = 13.8 # mag/sq_arcsec sky background magnitude h-band
+
+fixed_angular_size = true # if true, science images will have fixed angular size
+angular_size = 1.0 # arcseconds
+plate_scale = 0.01 # arcseconds/pixel
+companion_angular_separation = 0.25 # radial separation in arcseconds
+
+read_noise = 50 # photoelectrons/pixel
+dark_current = 0.1 # photoelectrons/pixel/sec
+
+[atmosphere]
+seed = 10
+# keck r0 was measured to be around ~0.20m at 500 nm
+atmo_model = 'keck' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
+scintillation = false
+r0 = 0.15 # meters
+use_interpolation = false # interpolation slows down the simulation by a factor of 3, unless very high winds, probably okay
+
+[pointing]
+use_telescope_pointing_model = true
+starting_altitude = 80.0 # decimal degrees
+
+[optics]
+use_ncpa = true
+ncpa_level = 100e-9
+n_ncpa_modes = 100
+
+[output]
+data_save_folder  = "sim"
+frame_save_folder = "sim"
+frame_save_name   = "sim"
+video_save_name   = "sim"
+chunksize = 4096
+overwrite = true
+
+[save]
+save_telemetry = true
+do_science_arm = false

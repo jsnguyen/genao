@@ -13,7 +13,7 @@ arcsec_to_rad = np.pi / 180 / 3600
 
 def map_value_to_color(value, colormap='viridis'):
     ''' Maps a scalar value of 0 to 255 to an RGB color using a specified colormap.
-    
+
     Args:
         value: Scalar value between 0 and 255.
 
@@ -107,9 +107,9 @@ def fast_plot_sim(args):
     i, dm_surf, wfs_img, psf, tt_surf, times, strehls, max_time, save_folder, save_name = args
 
     size=(300, 300)
-    img_dm   = fp.imshow(dm_surf, vmin=-5e-6, vmax=5e-6, size=size)
+    img_dm   = fp.imshow(dm_surf, vmin=-2.5e-6, vmax=2.5e-6, size=size)
     img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=4, size=size)
-    img_psf  = fp.imshow(psf, log_scale=False, vmin=0, vmax=1e-4, size=size)
+    img_psf  = fp.imshow(psf, log_scale=False, vmin=1e0, vmax=1e4, size=size)
     img_tt   = fp.imshow(tt_surf, log_scale=False, vmin=-5e-6, vmax=5e-6, size=size)
     img_strehl = fp.plot(times, strehls, size=(600,600), x_min=0, x_max=max_time, y_min=0, y_max=1)
 
@@ -164,7 +164,7 @@ def plot_sim(args):
         args: A tuple containing the following elements:
             i:           The current iteration index.
             atmos_phase: The atmospheric phase screen.
-            dm_surf:     The deformable mirror surface.     
+            dm_surf:     The deformable mirror surface.
             wfs_img:     The wavefront sensor image.
             psf:         The point spread function image. (No coronagraph.)
             save_folder: The folder to save the plot images.
@@ -172,7 +172,7 @@ def plot_sim(args):
 
     Returns:
         None
-    
+
     '''
     i, atmos_phase, dm_surf, wfs_img, psf, save_folder, save_name = args
 
@@ -202,7 +202,7 @@ def plot_sim(args):
 
 def calc_strehl_ratio(psf, ref_psf):
     ''' Calculates the Strehl ratio of a PSF compared to a reference PSF.
-    
+
     I'm actually not sure if this is 100% correct, there might be a more accurate way to do this, but this seems to work well enough for now.
 
     Args:
@@ -250,16 +250,16 @@ def square_binning(arr, bin_size):
 
     Returns:
         Binned 2D numpy array.
-    
+
     '''
     # Check if dimensions are divisible by bin_size
     if arr.shape[0] % bin_size != 0 or arr.shape[1] % bin_size != 0:
         raise ValueError("Array dimensions must be divisible by bin size.")
-    
+
     # Reshape and average within each bin
     shape = (arr.shape[0] // bin_size, bin_size, arr.shape[1] // bin_size, bin_size)
     binned_array = arr.reshape(shape).mean(axis=(1, 3))
-    
+
     return binned_array
 
 def bin_field(field, grid, bin_size):
@@ -327,7 +327,7 @@ def save_arr(filename, arr):
 
     Returns:
         None
-    
+
     '''
 
     print(f'Saving -> {filename}')
@@ -517,14 +517,14 @@ def get_ha_for_elevation(lat, dec, alt):
     lat_r = np.deg2rad(lat)
     dec_r = np.deg2rad(dec)
     alt_r = np.deg2rad(alt)
-    
+
     # Calculate cos(h)
     cos_h = (np.sin(alt_r) - np.sin(lat_r) * np.sin(dec_r)) / (np.cos(lat_r) * np.cos(dec_r))
-    
+
     # Check if the elevation is even reachable for this star/latitude
     if not (-1 <= cos_h <= 1):
         raise ValueError("Target elevation is never reached by this object.")
-    
+
     return np.rad2deg(np.acos(cos_h)) / 360 * 24
 
 def get_parallactic_angle(ha, lat, dec):
@@ -544,7 +544,7 @@ def get_parallactic_angle(ha, lat, dec):
     h = decimal_hours_to_radians(ha)
     phi = np.deg2rad(lat)
     d = np.deg2rad(dec)
-    
+
     return np.rad2deg(np.arctan2(np.sin(h), np.tan(phi)*np.cos(d) - np.sin(d)*np.cos(h)))
 
 def get_altitude(ha, lat, dec):
@@ -564,7 +564,7 @@ def get_altitude(ha, lat, dec):
     h = decimal_hours_to_radians(ha)
     phi = np.deg2rad(lat)
     d = np.deg2rad(dec)
-    
+
     return np.rad2deg(np.arcsin(np.sin(phi)*np.sin(d) + np.cos(phi)*np.cos(d)*np.cos(h)))
 
 def get_azimuth(lat, dec, alt):
@@ -584,7 +584,7 @@ def get_azimuth(lat, dec, alt):
     lat = np.deg2rad(lat)
     d = np.deg2rad(dec)
     a = np.deg2rad(alt)
-    
+
     return np.rad2deg(np.arccos((np.sin(d) - np.sin(a)*np.sin(lat))/(np.cos(a)*np.cos(lat))))
 
 def get_airmass(zenith_angle):

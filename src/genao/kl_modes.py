@@ -11,7 +11,7 @@ Most of this module was adapted from a git repo I found online. I unfortunately 
 def R_nm_Jacobi(n, m, rho):
     '''
     Computes the Radial Zernike polynomial R_nm using a faster Jacobi-based method.
-    
+
     The relationship is:
         R_nm(rho) = (-1)^[(n-m)/2] * rho^|m| * J_{[(n-m)/2]}^{|m|, 0}(1 - 2 * rho^2)
 
@@ -170,7 +170,7 @@ def make_kl_basis(pupil_grid, npix_image, n_modes_max, primary_diameter, seconda
     '''
 
     # Adjust Noll indexing to match Python's 0-based indexing
-    first_noll -= 1  
+    first_noll -= 1
     n_modes_max += first_noll  # Adjust for the full set of modes to compute
 
     obstructed_aperture = make_obstructed_circular_aperture(primary_diameter, secondary_diameter/primary_diameter)(pupil_grid)

@@ -21,6 +21,7 @@ dependencies = [
   "tqdm",
   "flashplot",
   "xxhash>=3.5.0",
+  "jax>=0.9.1",
 ]
 
 [build-system]

@@ -1,0 +1,61 @@
+available_bands = ['y', 'j', 'h', 'k', 'ks', 'kp', 'l', 'm', 'n', 'q']
+
+[wavelengths]
+y_wl = 1.633e-6
+j_wl = 1.275e-6
+h_wl = 1.633e-6
+k_wl = 2.159e-6
+ks_wl = 2.159e-6
+kp_wl = 2.159e-6
+l_wl = 3.568e-6
+m_wl = 4.651e-6
+n_wl = 6.250e-6
+q_wl = 1.633e-6
+
+[bandpasses]
+y_bandpass = 0.296e-6
+j_bandpass = 0.296e-6
+h_bandpass = 0.296e-6
+k_bandpass = 0.296e-6
+ks_bandpass = 0.296e-6
+kp_bandpass = 0.296e-6
+l_bandpass = 0.296e-6
+m_bandpass = 0.296e-6
+n_bandpass = 0.296e-6
+q_bandpass = 0.296e-6
+
+[cut_on_wavelengths]
+y = 1.633e-6
+j = 1.275e-6
+h = 1.633e-6
+k = 2.159e-6
+ks = 2.159e-6
+kp = 2.159e-6
+l = 3.568e-6
+m = 4.651e-6
+n = 6.250e-6
+q = 1.633e-6
+
+[cut_off_wavelengths]
+y = 1.633e-6
+j = 1.275e-6
+h = 1.633e-6
+k = 2.159e-6
+ks = 2.159e-6
+kp = 2.159e-6
+l = 3.568e-6
+m = 4.651e-6
+n = 6.250e-6
+q = 1.633e-6
+
+[mk_zero_mag]
+y = 20
+j = 20
+h = 20
+k = 20
+ks = 20
+kp = 20
+l = 20
+m = 20
+n = 20
+q = 20

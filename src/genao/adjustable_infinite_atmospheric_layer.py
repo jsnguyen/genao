@@ -4,7 +4,6 @@ import numpy as np
 from scipy import linalg
 from scipy.ndimage import affine_transform
 from scipy.special import gamma, kv
-import numexpr as ne
 
 import warnings
 import copy
@@ -387,7 +386,7 @@ class AdjustableInfiniteAtmosphericLayer(AtmosphericLayer):
     @velocity.setter
     def velocity(self, new_velocity):
         self._velocity = np.asarray(new_velocity)
-        
+
     def update_pointing(self, airmass, altitude_deg, azimuth_deg):
         '''
 
@@ -406,7 +405,7 @@ class AdjustableInfiniteAtmosphericLayer(AtmosphericLayer):
         amp_scale = np.power(relative_factor, 5/6)
         self._achromatic_screen *= amp_scale
         self._shifted_achromatic_screen *= amp_scale
-        
+
         # 2. Vector Projection
         alt_rad = np.deg2rad(altitude_deg)
         az_rad = np.deg2rad(azimuth_deg)
@@ -419,7 +418,7 @@ class AdjustableInfiniteAtmosphericLayer(AtmosphericLayer):
 
         # optional slant-speed factor (only if you explicitly want it)
         self._velocity = np.array([vx_pupil, vy_pupil])
-        
+
         # 3. Finalize
         self._Cn_squared = self._Cn_squared_zenith * np.power(airmass, 5/3)
         self._current_airmass = airmass

@@ -16,20 +16,22 @@ def main():
     probe_modal_response(p)
 
     # TODO
-    # fix photoelectron scaling
-    # add noise into final science frames
     # at some point clean up parameters??? need a guide on how to configure
-    # gpu acceleration?
+    # rewrite atmosphere into gpu
     # think about latency more
-    # can probably speed up the atmosphere evolution
-    # ncpa?
+    # add multiwavelength stuff
+    # add WFS sky background, WFS photon noise
+    # super high emgains are bad since we get penalized, realistically get 2-3 mags extra limiting
+    # oversizing doesnt work properly... need to think about this more
+    # add "overwrite support" for only parameters you want to override rather than having a bunch of monolithic parameter files
+    # ie: there's a base parameters file, then an override one where you can swap out the WFS or something
     full_simulation_closed_loop(p)
 
     # science arm
-    #generate_science_data(p)
+    generate_science_data(p)
 
     # plotting diagnostics
-    #make_closed_loop_plots(p)
+    make_closed_loop_plots(p)
 
 if __name__=='__main__':
     main()
