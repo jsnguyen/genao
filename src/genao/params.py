@@ -20,6 +20,10 @@ class Params():
         with open(params_filename, 'rb') as f:
             params = tomllib.load(f)
 
+        self.init(params)
+
+    def init(self, params):
+
         self.data_path_prefix  = Path('data')
         self.frame_path_prefix = Path('frames')
         self.video_save_folder = Path('videos')
@@ -92,24 +96,21 @@ class Params():
 
         if self.modal_basis == 'zonal':
             print('Using zonal modal basis...')
-            self.num_modes = self.dm_n * self.dm_n
             self.inactive_actuator_oversize = params['dm']['inactive_actuator_oversize']
         else:
             self.num_modes = params['dm']['num_modes'] # number of modes for the DM
 
         if self.influence_function == 'gaussian':
             print('Using Gaussian influence function...')
-            self.dm_crosstalk                = params['dm']['dm_crosstalk'] # crosstalk for the DM
+            self.dm_crosstalk  = params['dm']['dm_crosstalk'] # crosstalk for the DM
 
         self.companion                    = params['sci']['companion'] # toggle for companion
-
-        if self.companion:
-            print('Adding companion...')
-            self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
-            self.companion_angular_separation = params['sci']['companion_angular_separation'] # angular separation of the companion
-            self.companion_pa                 = params['sci']['companion_pa'] # companion position angle
-            self.dec                          = params['sci']['dec'] # declination
-            self.latitude                     = params['sci']['latitude'] # latitude
+        self.companion_relative_power     = params['sci']['companion_relative_power'] # relative power of the companion
+        self.companion_angular_separation = params['sci']['companion_angular_separation'] # angular separation of the companion, specified in units of arcseconds [arcseconds], converted to rad later
+        self.companion_pa                 = params['sci']['companion_pa'] # companion position angle
+        self.starting_altitude            = params['sci']['starting_altitude'] # starting altitude [degrees]
+        self.dec                          = params['sci']['dec'] # declination
+        self.latitude                     = params['sci']['latitude'] # latitude
 
         self.itime                        = params['sci']['itime'] # integration time [seconds]
         self.coadds                       = params['sci']['coadds'] # number of coadds
@@ -119,29 +120,21 @@ class Params():
         if self.fixed_angular_size:
             self.angular_size                 = params['sci']['angular_size'] # angular size of the science image [arcseconds]
             self.plate_scale                  = params['sci']['plate_scale'] # plate scale [arcseconds/pixel]
-            print(f'Using fixed angular size {self.angular_size:.2f} arcsec...')
-
-            self.plate_scale = self.plate_scale * arcsec_to_rad  # convert plate scale from arcsec/px to rad/px
-            self.angular_size = self.angular_size * arcsec_to_rad # convert angular size from arcsec to rad
-            self.companion_angular_separation = self.companion_angular_separation * arcsec_to_rad # convert companion angular separation from arcsec to rad
+            print(f'Using fixed angular size {params["sci"]["angular_size"]:.2f} arcsec...')
 
         self.sci_read_noise                   = params['sci']['read_noise'] # read noise [photoelectrons/pixel]
         self.sci_dark_current                 = params['sci']['dark_current'] # dark current [photoelectrons/pixel/sec]
         self.sky_background_level             = params['sci']['sky_background_level'] # sky background level [mag/sq_arcsec]
 
-        self.seed                         = params['atmosphere']['seed'] # seed for the atmosphere
+        self.seed                         = params['atmosphere']['seed'] # seed for the atmosphere, rng set here after property
         self.atmo_model                   = params['atmosphere']['atmo_model'] # atmosphere model
         self.scintillation                = params['atmosphere']['scintillation'] # toggle for scintillation
         self.r0                           = params['atmosphere']['r0'] # Fried parameter [meters]
         self.use_interpolation            = params['atmosphere']['use_interpolation'] # toggle for using interpolation
 
-        #self.rng = np.random.default_rng(self.seed)
-        self.rng = np.random.default_rng(self.seed)
-
         self.use_telescope_pointing_model = params['pointing']['use_telescope_pointing_model']
         if self.use_telescope_pointing_model:
             print('Using telescope pointing model...')
-            self.starting_altitude = params['pointing']['starting_altitude'] # starting altitude [degrees]
 
         self.use_ncpa = params['optics']['use_ncpa'] # toggle for using ncpa
         if self.use_ncpa:
@@ -149,12 +142,30 @@ class Params():
             self.ncpa_level   = params['optics']['ncpa_level'] # ncpa level [meters]
             self.n_ncpa_modes = params['optics']['n_ncpa_modes'] # number of modes for the ncpa
 
-        self._data_save_folder            = self.data_path_prefix / params['output']['data_save_folder']
-        self._frame_save_folder           = self.frame_path_prefix / params['output']['frame_save_folder']
+        self.use_tt_error = params['optics']['use_tt_error']
+        if self.use_tt_error:
+            print('Using tip-tilt error...')
+            self.tt_error_level = params['optics']['tt_error_level'] # tt err level [meters]
+            self.tt_error_tau   = params['optics']['tt_error_tau'] # tt error coherence time [seconds]
+
+        self.use_segment_piston_error = params['optics']['use_segment_piston_error']
+        if self.use_segment_piston_error:
+            self.segment_piston_error_level = params['optics']['segment_piston_error_level'] # segment piston error level [meters]
+
+        self.use_pupil_mask = params['optics']['use_pupil_mask']
+        if self.use_pupil_mask:
+            print('Using pupil mask...')
+            self.pupil_mask_name = params['optics']['pupil_mask_name'] # oversize factor for the pupil mask
+
+        self.data_save_folder             = params['output']['data_save_folder']
+        self.frame_save_folder            = params['output']['frame_save_folder']
         self.frame_save_name              = params['output']['frame_save_name'] # prefix for the frame files
         self.video_save_name              = params['output']['video_save_name'] # name of the output video file
         self.chunksize                    = params['output']['chunksize'] # number of frames to save in each chunk
         self.overwrite                    = params['output']['overwrite'] # toggle for overwriting existing data
+
+        self.science_chunking             = params['output']['science_chunking'] # toggle for separate chunking of science frames
+        self.science_chunksize            = params['output']['science_chunksize'] # number of frames to save in each science chunk
 
         self.save_telemetry               = params['save']['save_telemetry'] # toggle for saving telemetry
         self.do_science_arm               = params['save']['do_science_arm'] # toggle for separate science processing
@@ -162,6 +173,39 @@ class Params():
         self.sci_wls = None # Science wavelengths to run simulation on (if chromatic is True)
 
         self.derive_quantities()
+
+    @property
+    def plate_scale(self):
+        return self._plate_scale
+
+    @plate_scale.setter
+    def plate_scale(self, val):
+        self._plate_scale = val * arcsec_to_rad  # convert plate scale from arcsec/px to rad/px
+
+    @property
+    def angular_size(self):
+        return self._angular_size
+
+    @angular_size.setter
+    def angular_size(self, val):
+        self._angular_size = val * arcsec_to_rad # convert angular size from arcsec to rad
+
+    @property
+    def companion_angular_separation(self):
+        return self._companion_angular_separation
+
+    @companion_angular_separation.setter
+    def companion_angular_separation(self, val):
+        self._companion_angular_separation = val * arcsec_to_rad # convert companion angular separation from arcsec to rad
+
+    @property
+    def seed(self):
+        return self._seed
+
+    @seed.setter
+    def seed(self, val):
+        self._seed = val
+        self.rng = np.random.default_rng(self._seed)
 
     @property
     def data_save_folder(self):
@@ -226,6 +270,9 @@ class Params():
             self.wfs_grid_diameter = self.primary_diameter * self.oversize_factor
             self.magnification = self.sh_diameter / self.primary_diameter
 
+        if self.modal_basis == 'zonal':
+            self.num_modes = self.dm_n * self.dm_n
+
         self.dm_spacing = self.primary_diameter/self.dm_n
 
         self.sci_lambd = self.sci_wavelength/self.primary_diameter
@@ -233,7 +280,6 @@ class Params():
 
         self.sky_background_mag = self.sky_background_level * self.angular_size * self.angular_size
         self.sky_background_rate = self.sci_zero_mag_power * 10**(-self.sky_background_mag/2.5)
-
 
         # use these variables to encode the relevant information about the simulation in the filenames
         # if any of the parameters change, the filenames will change as well

@@ -199,57 +199,7 @@ def make_dm(p, pupil_grid, aperture_generator):
     dm_modes = ModeBasis(dm_modes, pupil_grid)
     dm = DeformableMirror(dm_modes)
 
-    if p.modal_basis == 'zonal':
-        active_ind, inactive_ind, active_to_inactive_mapping = make_active_to_inactive_mapping(p, pupil_grid, dm_modes, aperture_generator)
-
-        p.num_modes = len(active_ind)
-
-        def dm_tie_inactive_to_active():
-            dm.actuators[inactive_ind] = dm.actuators[active_ind][active_to_inactive_mapping]
-    else:
-        active_ind = None
-        inactive_ind = None
-        active_to_inactive_mapping = None
-        dm_tie_inactive_to_active = None
-
-    return dm, active_ind, dm_tie_inactive_to_active
-
-def make_active_to_inactive_mapping(p, pupil_grid, zonal_basis, aperture_generator):
-    '''
-    Make a mapping from inactive to active actuators for the DM.
-    Using the scaled aperture, we determine which actuators are inside the aperture and are thus active. Actuators are inactive if they are outside the aperture.
-    We use an oversized aperture to ensure that we don't miss any actuators since their influence functions can still be non-zero at the edge of the aperture.
-
-    Returns:
-        active_ind: indices of active actuators
-        inactive_ind: indices of inactive actuators
-        active_to_inactive_mapping: mapping from inactive to active actuators
-    '''
-
-    active_ind = []
-    inactive_ind = []
-    active_pos = []
-    inactive_pos = []
-    coords = []
-
-    for i,infl in enumerate(zonal_basis):
-        max_idx_flat = np.argmax(infl.shaped)
-        coords = np.unravel_index(max_idx_flat, infl.shaped.shape)
-        if aperture_generator(pupil_grid.scaled(p.inactive_actuator_oversize))[max_idx_flat] > 0:
-            active_ind.append(i)
-            active_pos.append(coords)
-        else:
-            inactive_ind.append(i)
-            inactive_pos.append(coords)
-
-    active_to_inactive_mapping = []
-    for el in inactive_pos:
-        tree = KDTree(active_pos)
-        dist, ind = tree.query(el)
-        active_to_inactive_mapping.append(ind)
-
-    return active_ind, inactive_ind, active_to_inactive_mapping
-
+    return dm
 
 def make_tt_mirror(p, pupil_grid):
     tt_modes = make_zernike_basis(2, p.primary_diameter, pupil_grid, starting_mode=2) # starting_mode=2 b/c noll indexing starts at 1 and we don't want to include piston
@@ -415,7 +365,7 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
 def generate_ncpa_phase_apodizer(p, input_grid):
     '''Generates the NCPA phase apodizer for the telescope.'''
 
-    ncpa_modes = make_zernike_basis(p.n_ncpa_modes, p.primary_diameter, input_grid, starting_mode=2) # no piston
+    ncpa_modes = make_zernike_basis(p.n_ncpa_modes, p.primary_diameter, input_grid, starting_mode=4) # no piston or tip/tilt
 
     ncpa_coeffs = p.rng.uniform(size=p.n_ncpa_modes)
     ncpa_phase = np.dot(ncpa_coeffs, ncpa_modes)
@@ -427,3 +377,81 @@ def generate_ncpa_phase_apodizer(p, input_grid):
 
 def rms(arr):
     return np.sqrt(np.mean(np.square(arr)))
+
+def generate_segment_piston_error(p, input_grid):
+    '''Generates a random segment piston error for the Keck aperture.'''
+
+    if p.aperture != 'keck':
+        raise ValueError('Segment piston error is only applicable for the Keck aperture')
+
+    _, segments = make_keck_aperture(return_segments=True)
+    segments = segments[1:] # first one is the center one behind the secondary
+
+    piston_vals = p.rng.normal(0, p.segment_piston_error_level, size=len(segments))
+    piston_vals -= np.mean(piston_vals)
+
+    opd = Field(np.zeros(input_grid.size), input_grid)
+    for segment, piston in zip(segments, piston_vals):
+        opd += segment(input_grid) * piston
+
+    return SurfaceApodizer(opd, 2) # refractive index to make it effectively an OPD
+
+def make_orkid_ami_aperture(hole_indexes=(20, 22, 25, 28, 29, 32, 33, 35, 36), ami_hole_diameter=0.8, normalized=False, return_segments=False):
+    return make_ami_aperture(hole_indexes, ami_hole_diameter, normalized=normalized, return_segments=return_segments)
+
+def make_ami_aperture(hole_indexes, ami_hole_diameter, normalized=False, return_segments=False):
+    """Makes an arbitrary AMI aperture for the Keck aperture. Adapted from make_keck_aperture. Spiders and secondary not included, so be careful when changing the hole index.
+
+    Parameters
+    ----------
+    hole_indexes : list of int
+        The indexes of the segments that have holes.
+    ami_hole_diameter : float
+    normalized : boolean
+        If this is True, the outer diameter will be scaled to 1. Otherwise, the
+        diameter of the pupil will be 10.95 meters.
+    return_segments : boolean
+        If this is True, the segments will also be returned as a list of Field generators.
+
+    Returns
+    -------
+    aperture : Field generator
+        The Keck aperture.
+    segments : list of Field generators
+        The segments. Only returned when `return_segments` is True.
+    """
+    pupil_diameter = 10.95  # m actual circumscribed diameter
+    actual_segment_flat_diameter = np.sqrt(3) / 2 * 1.8  # m actual segment flat-to-flat diameter
+    central_obscuration_diameter = 2.6  # m
+    actual_segment_gap = 0.003  # m actual gap size between segments
+    num_rings = 3  # number of full rings of hexagons around central segment
+
+    if normalized:
+        actual_segment_flat_diameter /= pupil_diameter
+        actual_segment_gap /= pupil_diameter
+        central_obscuration_diameter /= pupil_diameter
+        ami_hole_diameter /= pupil_diameter
+        pupil_diameter = 1.0
+
+    segment_positions = make_hexagonal_grid(actual_segment_flat_diameter + actual_segment_gap, num_rings)
+
+    segment = make_circular_aperture(ami_hole_diameter)
+
+    #segment = make_hexagonal_aperture(segment_circum_diameter, np.pi / 2)
+
+    segment_transmissions = np.zeros(len(segment_positions))
+    for i in hole_indexes:
+        segment_transmissions[i] = 1
+
+    segmented_aperture = make_segmented_aperture(segment, segment_positions, segment_transmissions, return_segments=return_segments)
+
+    if return_segments:
+        segmented_aperture, segments = segmented_aperture
+
+    def func(grid):
+        return segmented_aperture(grid)
+
+    if return_segments:
+        return func, segments
+    else:
+        return func

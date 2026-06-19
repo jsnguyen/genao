@@ -1,12 +1,13 @@
 import marimo
 
-__generated_with = "0.18.4"
+__generated_with = "0.21.1"
 app = marimo.App(width="medium")
 
 
 @app.cell
 def _():
     import marimo as mo
+
     return
 
 
@@ -27,6 +28,7 @@ def _():
     import matplotlib.pyplot as plt
     import numpy as np
     from tqdm import tqdm
+
     return Path, np, plt, tqdm
 
 
@@ -37,6 +39,7 @@ def _():
     from astropy.io import fits
     from matplotlib.colors import LogNorm
     import cmasher as cmr
+
     return KDTree, LogNorm, cmr, fits, hp
 
 
@@ -45,6 +48,16 @@ def _():
     import boilerplate.matplotlib as bmpl
     bmpl.set_font('IBM Plex Mono')
     bmpl.overwrite_defaults()
+    return
+
+
+@app.cell
+def _():
+    return
+
+
+@app.cell
+def _():
     return
 
 
@@ -68,7 +81,22 @@ def _(hp, np):
         else:
             inactive_ind.append(i)
             inactive_pos.append(coords)
-    return active_ind, active_pos, inactive_pos, influence
+    return active_ind, active_pos, grid, inactive_pos, influence
+
+
+@app.cell
+def _(grid, hp, np):
+    cn2 = hp.atmosphere.Cn_squared_from_fried_parameter(0.15, 500e-9)
+
+    layer = hp.atmosphere.FiniteAtmosphericLayer(grid, cn2, L0=20)
+    print(np.max(layer.phase_for(1e-6)), np.min(layer.phase_for(1e-6)))
+
+    return
+
+
+@app.cell
+def _():
+    return
 
 
 @app.cell
@@ -108,7 +136,6 @@ def _(Path, fits):
     for fn in sorted(data_folder.glob('*.fits')):
         data = fits.getdata(fn)
         frames.append(data)
-
 
     return data_folder, frames
 

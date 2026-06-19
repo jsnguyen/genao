@@ -6,6 +6,8 @@ import numpy as np
 from hcipy import *
 from tqdm import tqdm
 
+from astropy.io import fits
+
 from genao.optics import *
 from genao.helper_funcs import *
 
@@ -61,12 +63,21 @@ def generate_science_data_monochromatic(p, wl_index=None):
     telescope_aperture, aperture_generator, aperture_generator_no_spiders = make_telescope_aperture(p, pupil_grid)
     wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid, telescope_aperture)
     tt = make_tt_mirror(p, pupil_grid)
-    dm, active_ind, dm_tie_inactive_to_active = make_dm(p, pupil_grid, aperture_generator_no_spiders)
+    dm = make_dm(p, pupil_grid, aperture_generator_no_spiders)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
 
+    if p.use_pupil_mask:
+        if p.pupil_mask_name == 'orkid_ami':
+            pupil_mask = make_orkid_ami_aperture()
+        else:
+            raise ValueError(f'Pupil mask {p.pupil_mask_name} not recognized!')
+
     if p.use_ncpa:
         ncpa = generate_ncpa_phase_apodizer(p, pupil_grid)
+
+    if p.use_segment_piston_error:
+        segment_piston_error = generate_segment_piston_error(p, pupil_grid)
 
     if p.companion:
         start_ha = -get_ha_for_elevation(p.latitude, p.dec, p.starting_altitude)
@@ -127,10 +138,18 @@ def generate_science_data_monochromatic(p, wl_index=None):
                 # dont need scintillation hack here because we use a phase apodizer
                 atmo_sci_wf = atmos.forward(sci_wf)
 
+                if p.use_segment_piston_error:
+                    atmo_sci_wf = segment_piston_error.forward(atmo_sci_wf)
+
                 tt_wf = tt.forward(atmo_sci_wf)
                 dm_wf = dm.forward(tt_wf)
+
                 if p.use_ncpa:
                     dm_wf = ncpa.forward(dm_wf)
+
+                if p.use_pupil_mask:
+                    dm_wf = Apodizer(pupil_mask).forward(dm_wf)
+
                 psf = prop.forward(dm_wf).power
 
                 final_psf += psf.shaped
@@ -230,7 +249,7 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
     telescope_aperture, aperture_generator, aperture_generator_no_spiders = make_telescope_aperture(p, pupil_grid)
     wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid, telescope_aperture)
     tt = make_tt_mirror(p, pupil_grid)
-    dm, active_ind, dm_tie_inactive_to_active = make_dm(p, pupil_grid, aperture_generator_no_spiders)
+    dm = make_dm(p, pupil_grid, aperture_generator_no_spiders)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
 
@@ -277,6 +296,7 @@ def make_closed_loop_plots_monochromatic(p, wl_index=None, framerate=24):
 
         iter_time += p.dt
 
+
     # multiprocessing to make plots faster
     with Pool() as pool:
         res = tqdm(pool.imap(fast_plot_sim, args), total=len(args))
@@ -312,7 +332,7 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
         wfs_wf.total_power = p.wfs_zero_mag_photon_rate # 0th mag star
 
         tt = make_tt_mirror(p, pupil_grid)
-        dm, active_ind, dm_tie_inactive_to_active = make_dm(p, pupil_grid, aperture_generator_no_spiders)
+        dm = make_dm(p, pupil_grid, aperture_generator_no_spiders)
         wfs = make_wfs(p, pupil_grid, wfs_grid)
         camera = make_camera(p, pupil_grid, wfs_grid)
 
@@ -343,14 +363,12 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
 
                 if i < 2:
                     tt.flatten()
+                    dm.flatten()
                     tt.actuators[i] = amp
                 else:
+                    tt.flatten()
                     dm.flatten()
-                    if p.modal_basis == 'zonal':
-                        dm.actuators[active_ind[i-2]] = amp
-                        dm_tie_inactive_to_active()
-                    else:
-                        dm.actuators[i-2] = amp
+                    dm.actuators[i-2] = amp
 
                 tt_wf = tt.forward(wfs_wf)
                 dm_wf = dm.forward(tt_wf)
@@ -435,14 +453,23 @@ def full_simulation_closed_loop(p):
     telescope_aperture, aperture_generator, aperture_generator_no_spiders = make_telescope_aperture(p, pupil_grid)
     wfs_wf, sci_wfs = make_wavefronts(p, pupil_grid, telescope_aperture)
     tt = make_tt_mirror(p, pupil_grid)
-    dm, active_ind, dm_tie_inactive_to_active = make_dm(p, pupil_grid, aperture_generator_no_spiders)
+    dm = make_dm(p, pupil_grid, aperture_generator_no_spiders)
     wfs = make_wfs(p, pupil_grid, wfs_grid)
     camera = make_camera(p, pupil_grid, wfs_grid)
+
+    if p.use_pupil_mask:
+        if p.pupil_mask_name == 'orkid_ami':
+            pupil_mask = make_orkid_ami_aperture()
+        else:
+            raise ValueError(f'Pupil mask {p.pupil_mask_name} not recognized!')
 
     fits.writeto(p.data_save_folder / 'telescope_aperture.fits', telescope_aperture.shaped)
 
     if p.use_ncpa:
         ncpa = generate_ncpa_phase_apodizer(p, pupil_grid)
+
+    if p.use_segment_piston_error:
+        segment_piston_error = generate_segment_piston_error(p, pupil_grid)
 
     # can probably update the mask here for SHWFS
     if p.wfs_type == 'pyramid':
@@ -534,15 +561,43 @@ def full_simulation_closed_loop(p):
         if p.do_science_arm:
             frame_accumulator = np.zeros((p.focal_grid_len,p.focal_grid_len)) # individual frame in science image
             coadd_accumulator = np.zeros((p.focal_grid_len,p.focal_grid_len)) # final science image
-            steps_per_integration = round(p.itime/p.dt)
+
+            science_n_iter = p.n_iter - p.n_iter_burn_in
+
+            steps_per_integration = p.itime/p.dt
+            steps_per_science_frame = steps_per_integration * p.coadds
+            num_science_frames = int(science_n_iter // steps_per_science_frame)
+
             frame_number = 0
             final_psf = np.zeros((p.focal_grid_len,p.focal_grid_len))
             current_coadds = 0
 
-            print(f'Integration time                   -> {p.itime:8.2f} sec')
-            print(f'Coadds                             -> {p.coadds:8}')
-            print(f'Steps per science frame            -> {steps_per_integration*p.coadds:8}')
-            print(f'Number of science frames           -> {round(p.n_iter/steps_per_integration/p.coadds):8}')
+
+            print(f'Integration time                   -> {p.itime:8.4f} sec')
+            print(f'Coadds                             -> {p.coadds:8d}')
+            print(f'Steps per science frame            -> {steps_per_science_frame:8.2f}')
+            print(f'Number of science frames           -> {num_science_frames:8d}')
+
+            total_sci_bytes = coadd_accumulator.nbytes * num_science_frames
+            if total_sci_bytes > 1e9:
+                size_prefix = 'GB'
+                scale_factor = 1e9
+            elif total_sci_bytes > 1e6:
+                size_prefix = 'MB'
+                scale_factor = 1e6
+            elif total_sci_bytes > 1e3:
+                size_prefix = 'KB'
+                scale_factor = 1e3
+            else:
+                size_prefix = 'B'
+                scale_factor = 1
+            print(f'Estimated science filesize         -> {coadd_accumulator.nbytes * num_science_frames / scale_factor:8.2f} {size_prefix}')
+
+            if p.science_chunking:
+                science_cube = np.zeros((p.science_chunksize, p.focal_grid_len, p.focal_grid_len)) # cube to save science images in chunks
+                cube_number = 0
+                num_science_cubes = int(np.ceil(num_science_frames / p.science_chunksize))
+                print(f'Number of science cubes            -> {num_science_cubes:8d}')
 
         if p.companion:
             print('Making companion...')
@@ -556,6 +611,15 @@ def full_simulation_closed_loop(p):
             print(f'Companion total rotation           -> {total_rotation:.2f} deg')
 
 
+        if p.use_tt_error:
+            tt_error = np.zeros(2)
+            tt_error_alpha = np.exp(-p.dt / p.tt_error_tau) # dampening factor
+            tt_error_sigma = p.tt_error_level * np.sqrt(1 - np.square(tt_error_alpha))
+        else:
+            tt_error = np.zeros(2)
+            tt_error_alpha = 0.0
+            tt_error_sigma = 0.0
+
         for i in tqdm(range(p.n_iter)):
 
             if p.scintillation:
@@ -563,6 +627,9 @@ def full_simulation_closed_loop(p):
             else:
                 combined_phase = atmos.phase_for(wfs_wf.wavelength)
                 atmo_wfs_wf = Wavefront(wfs_wf.electric_field * np.exp(1j * combined_phase), wfs_wf.wavelength)
+
+            if p.use_segment_piston_error:
+                atmo_wfs_wf = segment_piston_error.forward(atmo_wfs_wf)
 
             tt_wf = tt.forward(atmo_wfs_wf)
             dm_wf = dm.forward(tt_wf)
@@ -591,6 +658,7 @@ def full_simulation_closed_loop(p):
 
                 elif p.reconstruction_method == 'slopes':
                     # calculate slopes and subtract reference slopes to get the state
+                    # TBD need different func for shack hartmann
                     slopes = estimate_pwfs_slopes(wfs_image, wfs_mask) - reference
                     slopes = slopes.ravel()
                     state = slopes
@@ -603,11 +671,13 @@ def full_simulation_closed_loop(p):
                     dm_res = res[2:]
 
                     tt.actuators = (1-p.leakage) * tt.actuators - p.gain * tt_res # use the current state to update the DM
-                    if p.modal_basis == 'zonal':
-                        dm.actuators[active_ind] = (1-p.leakage) * dm.actuators[active_ind] - p.gain * dm_res # use the current state to update the DM
-                        dm_tie_inactive_to_active()
-                    else:
-                        dm.actuators = (1-p.leakage) * dm.actuators - p.gain * dm_res # use the current state to update the DM
+
+                    if p.use_tt_error:
+                        tt_error = (tt_error_alpha * tt_error + tt_error_sigma * p.rng.normal(size=2))
+                        tt.actuators = tt.actuators + tt_error
+
+                    dm.actuators = (1-p.leakage) * dm.actuators - p.gain * dm_res # use the current state to update the DM
+
 
             # evolve atmosphere to the next time step
             # not sure if i like how we handle latency, but it works
@@ -621,10 +691,18 @@ def full_simulation_closed_loop(p):
                     parang = get_parallactic_angle(current_hour_angle, p.latitude, p.dec)
 
                 final_psf.fill(0)
-                for sci_wf in sci_wfs:
+                for j,sci_wf in enumerate(sci_wfs):
                     if p.companion:
                         companion_wf = make_companion_wavefront(p, pupil_grid, telescope_aperture, parang + p.companion_pa, sci_wf)
                         sci_wf = Wavefront(sci_wf.electric_field + companion_wf.electric_field, sci_wf.wavelength)
+
+                    # save the perfect unperturbed PSF at the burn in time for comparison
+                    if i == p.n_iter_burn_in:
+                        if p.use_pupil_mask:
+                            perfect_wf = Apodizer(pupil_mask).forward(sci_wf)
+                        perfect_psf = prop.forward(perfect_wf).power
+                        hdu = fits.PrimaryHDU(perfect_psf.shaped)
+                        hdu.writeto(p.data_save_folder / f'perfect_psf_sci_wl_{j}.fits', overwrite=True)
 
                     if p.scintillation:
                         atmo_sci_wf = atmos.forward(sci_wf)
@@ -632,10 +710,18 @@ def full_simulation_closed_loop(p):
                         combined_phase = atmos.phase_for(sci_wf.wavelength)
                         atmo_sci_wf = Wavefront(sci_wf.electric_field * np.exp(1j * combined_phase), sci_wf.wavelength)
 
+                    if p.use_segment_piston_error:
+                        atmo_sci_wf = segment_piston_error.forward(atmo_sci_wf)
+
                     tt_wf = tt.forward(atmo_sci_wf)
                     dm_wf = dm.forward(tt_wf)
+
                     if p.use_ncpa:
                         dm_wf = ncpa.forward(dm_wf)
+
+                    if p.use_pupil_mask:
+                        dm_wf = Apodizer(pupil_mask).forward(dm_wf)
+
                     psf = prop.forward(dm_wf).power
 
                     final_psf += psf.shaped
@@ -644,46 +730,67 @@ def full_simulation_closed_loop(p):
                 frame_accumulator += photons_per_integration
 
                 integration_step = ((i+1) - p.n_iter_burn_in) % steps_per_integration # start integrating after burn in
-                if integration_step == 0 or (i == p.n_iter-1):
+                if integration_step == 0:
 
                     # add noise sources
                     accumulated_dark_current = p.sci_dark_current * p.itime # dark current
                     accumulated_sky_background = p.sky_background_rate * p.itime # sky background
                     frame_accumulator = p.rng.poisson(frame_accumulator + accumulated_dark_current + accumulated_sky_background).astype(np.float64) # photon noise
 
+                    # each coadd gets the read noise penalty
                     read_noise = p.rng.normal(0, p.sci_read_noise, (p.focal_grid_len,p.focal_grid_len)) # static read noise
                     frame_accumulator += read_noise
-
                     coadd_accumulator += frame_accumulator
+
                     current_coadds += 1
                     frame_accumulator.fill(0)
 
                 if current_coadds == p.coadds:
-
-                    hdr = fits.Header()
-
-                    if p.companion:
-                        hdr['PARANG'] = parang
-
-                    hdr['ALTITUDE'] = current_altitude
-                    hdr['AZIMUTH'] = current_azimuth
-                    hdr['AIRMASS'] = current_airmass
-                    hdr['LATITUDE'] = p.latitude
-                    hdr['DEC'] = p.dec
-                    hdr['HA'] = current_hour_angle
-                    hdr['ITIME'] = p.itime
-                    hdr['COADDS'] = p.coadds
-                    hdr['DT'] = p.dt
-                    hdr['ITER'] = i
-                    hdr['N_ITER'] = p.n_iter
-                    hdr['ITERTIME'] = iter_time
-
-                    hdu = fits.PrimaryHDU(coadd_accumulator/p.coadds, header=hdr)
-                    hdu.writeto(p.data_save_folder / f'frame_{frame_number:04d}.fits', overwrite=True)
                     frame_number += 1
 
-                    current_coadds = 0
-                    coadd_accumulator.fill(0)
+                    if p.science_chunking:
+
+                        science_cube_chunk_iter = (frame_number-1) % p.science_chunksize
+                        science_cube[science_cube_chunk_iter,:,:] = coadd_accumulator/p.coadds
+                        current_coadds = 0
+                        coadd_accumulator.fill(0)
+
+                        if science_cube_chunk_iter == p.science_chunksize-1:
+                            fits.writeto(p.data_save_folder / f'cube_{cube_number:04}.fits', science_cube, overwrite=True)
+                            science_cube.fill(0)
+                            cube_number += 1
+
+                    else:
+                        hdr = fits.Header()
+
+                        if p.use_telescope_pointing_model:
+                            hdr['ALTITUDE'] = current_altitude
+                            hdr['AZIMUTH'] = current_azimuth
+                            hdr['AIRMASS'] = current_airmass
+                        if p.companion:
+                            hdr['PARANG'] = parang
+                            hdr['LATITUDE'] = p.latitude
+                            hdr['DEC'] = p.dec
+                            hdr['HA'] = current_hour_angle
+                        hdr['ITIME'] = p.itime
+                        hdr['COADDS'] = p.coadds
+                        hdr['DT'] = p.dt
+                        hdr['ITER'] = i
+                        hdr['N_ITER'] = p.n_iter
+                        hdr['ITERTIME'] = iter_time
+
+                        hdu = fits.PrimaryHDU(coadd_accumulator/p.coadds, header=hdr)
+                        hdu.writeto(p.data_save_folder / f'frame_{frame_number:04d}.fits', overwrite=True)
+
+                        current_coadds = 0
+                        coadd_accumulator.fill(0)
+
+
+            if i == p.n_iter - 1 and p.science_chunking:
+                filled_frames = frame_number % p.science_chunksize
+                # if we have leftovers
+                if filled_frames != 0:
+                    fits.writeto(p.data_save_folder / f'cube_{cube_number:04}.fits', science_cube[:filled_frames], overwrite=True)
 
             if p.save_telemetry:
                 save_iter = i % p.chunksize

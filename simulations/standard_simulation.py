@@ -28,10 +28,10 @@ def main():
     full_simulation_closed_loop(p)
 
     # science arm
-    generate_science_data(p)
+    #generate_science_data(p)
 
     # plotting diagnostics
-    make_closed_loop_plots(p)
+    #make_closed_loop_plots(p)
 
 if __name__=='__main__':
     main()

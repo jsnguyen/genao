@@ -4,46 +4,48 @@ primary_diameter = 10.95 # meters
 secondary_diameter = 0.870 # meters
 f_number = 64
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
-sci_wavelength = 1.633e-6 # 1.631 micrometers
+#sci_wavelength = 1.633e-6 # 1.631 micrometers
+#sci_wavelength = 3.776e-6 # L-band
+sci_wavelength = 650e-9 # 650 nm, for visible light companion detection
 wfs_bandpass = 300e-9 # 300 nanometers
 sci_bandpass = 0.296e-6 # might need this later
 pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
 aperture_len = 240 # pixels, size of the aperture in pixels
 focal_resolution = 4 # the focal plane resolution, pixels per lambda/D
-focal_n_lambd = 16 # the spatial extent of the focal plane image in units of # of lambda/D 
+focal_n_lambd = 16 # the spatial extent of the focal plane image in units of # of lambda/D
 supersample = 2 # supersample factor for the telescope aperture, this doesn't need to be that high if pupil resolution is already high
-throughput = 0.2 # estimate...
+throughput = 0.65 # estimate...
 chromatic = false
 
 # note: focal_resolution * focal_n_lambd gives the final focal plane image resolution
 
 [loop]
 close_loop = true
-freq = 1000 # Hz
+freq = 2000 # Hz
 start_delay = 0.0 # sec
-total_time = 0.2 # sec
-burn_in_time = 0.0 # sec
+total_time = 1.28 # sec
+burn_in_time = 0.2 # sec
 leakage = 0.01 # fraction less than 1
-gain = 0.65 # fraction less than 1
+gain = 0.4 # fraction less than 1
 
 use_latency = false # this is pretty slow, also needs interpolation on
 latency = 400e-6 # sec
 
 [probe]
-probe_amp_factor = 0.1 # percentage of wfs_wavelength to use as probes for DM
+probe_amp_factor = 0.2 # percentage of wfs_wavelength to use as probes for DM
 
 [reconstruction]
-rcond = 0.1 # condition for solving reconstruction matrix, percentage
+rcond = 0.001 # condition for solving reconstruction matrix, percentage
 reconstruction_method = 'full_frame'
 
 [wfs]
 wfs_type = 'shack-hartmann' # can be 'shack-hartmann' or 'pyramid'
 wfs_grid_len = 256 # size of detector, pixels
 sh_f_number = 50 # f-number of the resized beam for the Shack-Hartmann WFS
-num_lenslets = 40 # 40 lenslets along one diameter
+num_lenslets = 57 # 57 lenslets along one diameter
 sh_diameter = 5e-3 # m
 pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
-i_mag = 7.0 # I-band magnitude
+i_mag = 0.0 # I-band magnitude
 
 #wfs_type = 'pyramid' # can be 'shack-hartmann' or 'pyramid'
 #wfs_grid_len = 240 # size of detector, pixels
@@ -62,9 +64,10 @@ emccd_dark_current = 0.01 # photoelectrons/pixel/sec
 emccd_read_noise = 0.4 # photoelectrons/pixel
 
 [dm]
-modal_basis = 'zonal' # can be zernike or disc harmonics
+modal_basis = 'zonal'
 influence_function = 'xinetics' # only applies to zonal modal basis
-dm_n = 21
+#dm_n = 21 # for xinetics
+dm_n = 60 # for alpao
 dm_crosstalk = 0.2 # only applicable to gaussian influence functions
 
 # affects the dms that we consider active vs inactive
@@ -75,44 +78,61 @@ inactive_actuator_oversize = 0.9
 # number of modes for reconstruction, only needs to be specified if the modal basis is not zonal
 # num_modes if zonal is set by dm_n * dm_n
 #modal_basis = 'zernike' # can be zernike or disc harmonics
-#num_modes = 1000 
+#num_modes = 1000
 
 [sci]
-companion = true
-companion_relative_power = 1e-4
+companion = false
+companion_relative_power = 0.3
 #companion_angular_separation = 5 # units of lambda/D
-companion_pa = 0 # degrees
+companion_pa = 45 # degrees
 latitude = 20.0 # decimal degrees
+starting_altitude = 80.0 # decimal degrees
 dec = 30.0 # decimal degrees
-band_mag = 8.0 # magnitude
-itime = 0.17 # integration time in seconds
-coadds = 100 # number of coadds
+#band_mag = 8.0 # magnitude
+band_mag = 5.0 # magnitude, for a star like HR 8799 in R-band
+#itime = 0.2 # integration time in seconds
+itime = 0.005 # 5 ms frames
+coadds = 1 # number of coadds
 sky_background_level = 13.8 # mag/sq_arcsec sky background magnitude h-band
 
 fixed_angular_size = true # if true, science images will have fixed angular size
 angular_size = 1.0 # arcseconds
-plate_scale = 0.01 # arcseconds/pixel
-companion_angular_separation = 0.25 # radial separation in arcseconds
+#plate_scale = 0.01 # arcseconds/pixel
+plate_scale = 0.0067 # arcseconds/pixel, for orkid
+companion_angular_separation = 0.1 # radial separation in arcseconds
 
-read_noise = 50 # photoelectrons/pixel
-dark_current = 0.1 # photoelectrons/pixel/sec
+#read_noise = 50 # photoelectrons/pixel
+#dark_current = 0.1 # photoelectrons/pixel/sec
+
+# Andor Marana sCMOS 4b-11 for ORKID
+read_noise = 1.6
+dark_current = 0.3
 
 [atmosphere]
-seed = 10
+seed = 11
 # keck r0 was measured to be around ~0.20m at 500 nm
 atmo_model = 'keck' # standard (hcipy), keck (me, modified), simple (vincent, r0=0.15m)
 scintillation = false
 r0 = 0.15 # meters
-use_interpolation = false # interpolation slows down the simulation by a factor of 3, unless very high winds, probably okay
+use_interpolation = false # interpolation slows down the simulation by a factor of 3, unless very high winds. this is causing weird flickering in the PSF if off since we run at a pretty high rate, leave it on.
 
 [pointing]
-use_telescope_pointing_model = true
-starting_altitude = 80.0 # decimal degrees
+use_telescope_pointing_model = false
 
 [optics]
-use_ncpa = true
-ncpa_level = 100e-9
+use_ncpa = false
+ncpa_level = 300e-9 # this is about the total high order wfe for keck
 n_ncpa_modes = 100
+
+use_tt_error = false
+tt_error_level = 50e-9 # in the error budget i saw this quoted at 100nm, but i also saw this quoted as 50nm in a Keck STRAP TT paper
+tt_error_tau = 0.02
+
+use_segment_piston_error = false
+segment_piston_error_level = 100e-9 # 100-200nm RMS from Salama 2024
+
+use_pupil_mask = true
+pupil_mask_name = 'orkid_ami'
 
 [output]
 data_save_folder  = "sim"
@@ -122,6 +142,9 @@ video_save_name   = "sim"
 chunksize = 4096
 overwrite = true
 
+science_chunking = true
+science_chunksize = 256
+
 [save]
-save_telemetry = true
+save_telemetry = false
 do_science_arm = true
