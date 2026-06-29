@@ -4,9 +4,7 @@ primary_diameter = 10.95 # meters
 secondary_diameter = 0.870 # meters
 f_number = 64
 wfs_wavelength = 0.747e-6 # 0.747 micrometers
-#sci_wavelength = 1.633e-6 # 1.631 micrometers
-#sci_wavelength = 3.776e-6 # L-band
-sci_wavelength = 650e-9 # 650 nm, for visible light companion detection
+sci_wavelength = 1.633e-6 # 1.631 micrometers
 wfs_bandpass = 300e-9 # 300 nanometers
 sci_bandpass = 0.296e-6 # might need this later
 pupil_grid_len = 256 # pixels, pupil grid len after padding, total size of pupil plane grid
@@ -23,10 +21,10 @@ chromatic = false
 close_loop = true
 freq = 2000 # Hz
 start_delay = 0.0 # sec
-total_time = 1.28 # sec
-burn_in_time = 0.2 # sec
+total_time = 1.0 # sec
+burn_in_time = 0.0 # sec
 leakage = 0.01 # fraction less than 1
-gain = 0.4 # fraction less than 1
+gain = 0.5 # fraction less than 1
 
 use_latency = false # this is pretty slow, also needs interpolation on
 latency = 400e-6 # sec
@@ -35,15 +33,19 @@ latency = 400e-6 # sec
 probe_amp_factor = 0.2 # percentage of wfs_wavelength to use as probes for DM
 
 [reconstruction]
-rcond = 0.001 # condition for solving reconstruction matrix, percentage
+rcond = 0.3 # condition for solving reconstruction matrix, percentage
 reconstruction_method = 'full_frame'
 
 [wfs]
 wfs_type = 'shack-hartmann' # can be 'shack-hartmann' or 'pyramid'
 wfs_grid_len = 256 # size of detector, pixels
-sh_f_number = 50 # f-number of the resized beam for the Shack-Hartmann WFS
-num_lenslets = 57 # 57 lenslets along one diameter
-sh_diameter = 5e-3 # m
+
+# these are from https://www2.keck.hawaii.edu/optics/aodocs/ApplOptVol43_29oct2004.pdf
+# possible f-nums are 10, 25, 40
+sh_f_number = 25 # f-number of the resized beam for the Shack-Hartmann WFS,
+num_lenslets = 20 # 20x20 lenslets
+sh_diameter = 4e-3 # m
+
 pupil_mask_oversize_factor = 1.1 # percentage oversize of the pupil on the pyramid
 i_mag = 0.0 # I-band magnitude
 
@@ -66,8 +68,7 @@ emccd_read_noise = 0.4 # photoelectrons/pixel
 [dm]
 modal_basis = 'zonal'
 influence_function = 'xinetics' # only applies to zonal modal basis
-#dm_n = 21 # for xinetics
-dm_n = 60 # for alpao
+dm_n = 21 # for alpao
 dm_crosstalk = 0.2 # only applicable to gaussian influence functions
 
 # affects the dms that we consider active vs inactive
@@ -79,6 +80,9 @@ inactive_actuator_oversize = 0.9
 # num_modes if zonal is set by dm_n * dm_n
 #modal_basis = 'zernike' # can be zernike or disc harmonics
 #num_modes = 1000
+
+aoe_frac_cutoff = 0.001 # this does worse if its too conservative
+aoe_cutoff = 0.1
 
 [sci]
 companion = false
@@ -131,14 +135,14 @@ tt_error_tau = 0.02
 use_segment_piston_error = false
 segment_piston_error_level = 100e-9 # 100-200nm RMS from Salama 2024
 
-use_pupil_mask = true
+use_pupil_mask = false
 pupil_mask_name = 'orkid_ami'
 
 [output]
-data_save_folder  = "sim"
-frame_save_folder = "sim"
-frame_save_name   = "sim"
-video_save_name   = "sim"
+data_save_folder  = "pre_haka_keck"
+frame_save_folder = "pre_haka_keck"
+frame_save_name   = "pre_haka_keck"
+video_save_name   = "pre_haka_keck"
 chunksize = 4096
 overwrite = true
 
@@ -146,5 +150,5 @@ science_chunking = true
 science_chunksize = 256
 
 [save]
-save_telemetry = false
+save_telemetry = true
 do_science_arm = true

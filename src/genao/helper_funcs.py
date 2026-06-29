@@ -109,7 +109,7 @@ def fast_plot_sim(args):
     size=(300, 300)
     img_dm   = fp.imshow(dm_surf, vmin=-2.5e-6, vmax=2.5e-6, size=size)
     img_wfs  = fp.imshow(wfs_img/np.mean(wfs_img), vmin=0, vmax=4, size=size)
-    img_psf  = fp.imshow(psf, log_scale=False, vmin=1e0, vmax=1e4, size=size)
+    img_psf  = fp.imshow(psf/np.max(psf), log_scale=False, vmin=1e-5, vmax=1e-2, size=size)
     img_tt   = fp.imshow(tt_surf, log_scale=False, vmin=-5e-6, vmax=5e-6, size=size)
     img_strehl = fp.plot(times, strehls, size=(600,600), x_min=0, x_max=max_time, y_min=0, y_max=1)
 

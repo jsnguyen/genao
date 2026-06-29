@@ -336,6 +336,8 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
         wfs = make_wfs(p, pupil_grid, wfs_grid)
         camera = make_camera(p, pupil_grid, wfs_grid)
 
+        num_modes = len(dm.influence_functions)
+
         # can probably update the mask here for SHWFS
         if p.wfs_type == 'pyramid':
             wfs_mask = make_pyramid_pupil_mask(p, wfs_grid)
@@ -345,7 +347,7 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
             wfs_mask = np.ones((p.wfs_grid_len*p.wfs_grid_len))
 
         # the shape here is to properly display in fits files
-        response_images = np.zeros((p.num_modes+2, p.wfs_grid_len, p.wfs_grid_len))
+        response_images = np.zeros((num_modes+2, p.wfs_grid_len, p.wfs_grid_len))
 
         # this is not easily parallelizable because there are a lot of shared components
         # could try making a copy of the deformable mirror and pyramid for each process
@@ -354,8 +356,8 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
         elif p.reconstruction_method == 'slopes':
             nonzero = int(np.count_nonzero(wfs_mask)/4*2) # divide by 4 for pupils, multiply by 2 for x and y slopes
 
-        response_matrix = np.zeros((nonzero, p.num_modes+2))
-        for i in tqdm(range(p.num_modes+2)):
+        response_matrix = np.zeros((nonzero, num_modes+2))
+        for i in tqdm(range(num_modes+2)):
 
             slope = np.zeros(nonzero)
             # probe the negative and positive phase response
@@ -700,6 +702,8 @@ def full_simulation_closed_loop(p):
                     if i == p.n_iter_burn_in:
                         if p.use_pupil_mask:
                             perfect_wf = Apodizer(pupil_mask).forward(sci_wf)
+                        else:
+                            perfect_wf = sci_wf
                         perfect_psf = prop.forward(perfect_wf).power
                         hdu = fits.PrimaryHDU(perfect_psf.shaped)
                         hdu.writeto(p.data_save_folder / f'perfect_psf_sci_wl_{j}.fits', overwrite=True)

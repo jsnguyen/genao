@@ -1,3 +1,4 @@
+import numpy as np
 import xxhash
 import tomllib
 import pickle
@@ -95,9 +96,10 @@ class Params():
         self.dm_n                         = params['dm']['dm_n'] # number of actuators for the DM
 
         if self.modal_basis == 'zonal':
-            print('Using zonal modal basis...')
-            self.inactive_actuator_oversize = params['dm']['inactive_actuator_oversize']
-        else:
+            self.aoe_frac_cutoff              = params['dm']['aoe_frac_cutoff'] # cutoff for the fraction of the area of effect that is within the aperture mask
+            self.aoe_cutoff                   = params['dm']['aoe_cutoff'] # cutoff for the area of effect, defined as the fraction of the maximum of the poke
+
+        if self.modal_basis != 'zonal':
             self.num_modes = params['dm']['num_modes'] # number of modes for the DM
 
         if self.influence_function == 'gaussian':
@@ -270,9 +272,6 @@ class Params():
             self.wfs_grid_diameter = self.primary_diameter * self.oversize_factor
             self.magnification = self.sh_diameter / self.primary_diameter
 
-        if self.modal_basis == 'zonal':
-            self.num_modes = self.dm_n * self.dm_n
-
         self.dm_spacing = self.primary_diameter/self.dm_n
 
         self.sci_lambd = self.sci_wavelength/self.primary_diameter
@@ -289,16 +288,21 @@ class Params():
                                    self.secondary_diameter,
                                    self.pupil_grid_len,
                                    self.modal_basis,
-                                   self.num_modes,
+                                   self.dm_n,
+                                   self.aoe_frac_cutoff,
                                    self.wfs_grid_diameter,
                                    self.wfs_type]
+
+        if self.modal_basis == 'zonal':
+            modal_basis_params_hash.append(self.dm_n)
 
         response_matrix_params_hash = [self.aperture,
                                        self.primary_diameter,
                                        self.secondary_diameter,
                                        self.reconstruction_method,
                                        self.modal_basis,
-                                       self.num_modes,
+                                       self.dm_n,
+                                       self.aoe_frac_cutoff,
                                        self.wfs_grid_diameter,
                                        self.pupil_grid_len,
                                        self.camera_binning,
@@ -310,18 +314,19 @@ class Params():
         if self.wfs_type == 'pyramid':
             response_matrix_params_hash.append(self.num_steps_modulation)
 
-        if self.modal_basis == 'zonal':
-            response_matrix_params_hash.append(self.inactive_actuator_oversize)
+        if self.wfs_type == 'shack-hartmann':
+            response_matrix_params_hash.append(self.sh_f_number)
+            response_matrix_params_hash.append(self.num_lenslets)
+            response_matrix_params_hash.append(self.sh_diameter)
+
 
         reconstruction_matrix_params_hash = response_matrix_params_hash + [self.rcond]
 
         response_image_filename_params_hash = [self.wfs_type,
                                                self.wfs_grid_len,
                                                self.reconstruction_method,
-                                               self.modal_basis,
-                                               self.num_modes]
-
-
+                                               self.aoe_frac_cutoff,
+                                               self.modal_basis]
 
         modal_basis_hash = self._get_xxhash_hash_params(modal_basis_params_hash)
         response_matrix_hash = self._get_xxhash_hash_params(response_matrix_params_hash)

@@ -1,6 +1,6 @@
-# GPI2 AO Sims
+# genao
 
-This repository contains all of the GPI 2.0 adaptive optics simulations used to test performance of the system. The main optics package used is [`hcipy`](https://hcipy.org/). Some information was taken from [`gpipsfs`](https://github.com/geminiplanetimager/gpipsfs) and other GPI repositories. Most of the hardcoded values were obtained from the GPI wiki, the Gemini website, or private communications with team members.
+A Python-based general-purpose adaptive optics simulation package. The main optics package used is [`hcipy`](https://hcipy.org/).
 
 In its current state, it's an "idealized" system with no optical errors or higher order effects. The control loops still need to be tuned, and the integrator is a very simple one.
 
@@ -36,7 +36,7 @@ pip reinstall hcipy
 
 All of the main parts of the code are found in the `src/genao` folder. The coronagraphs `.fits` files being used are also found in that folder.
 
-`optics.py` defines all of the optics definitions for Gemini North, and parts of the GPI 2.0 optical train.
+`optics.py` defines all of the optics definitions.
 
 `rtc.py` contains all the parts of the closed loop control, and the main control loops for a simulation.
 
@@ -49,12 +49,6 @@ All of the main parts of the code are found in the `src/genao` folder. The coron
 `notebooks` has a few `jupyter` notebooks I was using for development, look in here for examples on how to process some of the data, `contrast_curves.ipynb` is probably the best place to see how PSFs and contrast curves are made!
 
 `docs` have miscellaneous documentation that might be useful reference.
-
-`src/genao/coronagraphs` contains all the coronagraph data for GPI and some documentation for them in the `analysis` folder. This is the coronagraph data from Emiel.
-
-`src/genao/gemini_north_data` has some accelerometer data, a real pupil image, and the print-through data.
-
-`src/genao/GPI-Filter-Transmissions` contains the transmission curves for all the filters on GPI.
 
 ## Notes
 

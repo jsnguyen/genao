@@ -187,8 +187,21 @@ def make_dm(p, pupil_grid, aperture_generator):
             elif p.influence_function == 'xinetics':
                 dm_modes = make_xinetics_influence_functions(pupil_grid, p.dm_n, p.dm_actuator_spacing)
 
+            # remove actuators not in the area of effect of the DM
+            aoe_fracs = []
+            filtered_dm_modes = []
+            for index in range(len(dm_modes)):
+                aoe_actuator = dm_modes[index]/np.max(dm_modes[index]) > p.aoe_cutoff # area of effect actuator
+                frac = np.sum(aoe_actuator * aperture_generator(pupil_grid)) /  np.sum(aoe_actuator)
+                aoe_fracs.append(frac)
+                if frac > p.aoe_frac_cutoff:
+                    filtered_dm_modes.append(dm_modes[index])
+
+            dm_modes = filtered_dm_modes
+
         else:
             raise ValueError('Only zernike, disk, kl, mixed, and zonal modal bases are supported')
+
 
         dm_modes = [mode / np.ptp(mode) for mode in dm_modes] # renormalize the amplitude of the modes to be between 0 and 1
         save_arr(p.modal_basis_filename, dm_modes)

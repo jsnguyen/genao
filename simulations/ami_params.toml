@@ -23,8 +23,8 @@ chromatic = false
 close_loop = true
 freq = 2000 # Hz
 start_delay = 0.0 # sec
-total_time = 1.00 # sec
-burn_in_time = 0.2 # sec
+total_time = 1.0 # sec
+burn_in_time = 0.0 # sec
 leakage = 0.01 # fraction less than 1
 gain = 0.4 # fraction less than 1
 
@@ -35,7 +35,7 @@ latency = 400e-6 # sec
 probe_amp_factor = 0.2 # percentage of wfs_wavelength to use as probes for DM
 
 [reconstruction]
-rcond = 0.001 # condition for solving reconstruction matrix, percentage
+rcond = 0.1 # condition for solving reconstruction matrix, percentage
 reconstruction_method = 'full_frame'
 
 [wfs]
@@ -79,6 +79,9 @@ inactive_actuator_oversize = 0.9
 # num_modes if zonal is set by dm_n * dm_n
 #modal_basis = 'zernike' # can be zernike or disc harmonics
 #num_modes = 1000
+
+aoe_frac_cutoff = 0.1 # this does worse if its too conservative
+aoe_cutoff = 0.1
 
 [sci]
 companion = false
@@ -131,7 +134,7 @@ tt_error_tau = 0.02
 use_segment_piston_error = false
 segment_piston_error_level = 100e-9 # 100-200nm RMS from Salama 2024
 
-use_pupil_mask = true
+use_pupil_mask = false
 pupil_mask_name = 'orkid_ami'
 
 [output]
@@ -146,5 +149,5 @@ science_chunking = true
 science_chunksize = 256
 
 [save]
-save_telemetry = false
+save_telemetry = true
 do_science_arm = true

@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.21.1"
+__generated_with = "0.23.6"
 app = marimo.App(width="medium")
 
 
@@ -52,16 +52,6 @@ def _():
 
 
 @app.cell
-def _():
-    return
-
-
-@app.cell
-def _():
-    return
-
-
-@app.cell
 def _(hp, np):
     grid = hp.make_pupil_grid(256, diameter=11)
     influence = hp.make_gaussian_influence_functions(grid, 21, 11/21)
@@ -81,7 +71,7 @@ def _(hp, np):
         else:
             inactive_ind.append(i)
             inactive_pos.append(coords)
-    return active_ind, active_pos, grid, inactive_pos, influence
+    return active_pos, aperture, grid, inactive_pos, influence
 
 
 @app.cell
@@ -90,13 +80,32 @@ def _(grid, hp, np):
 
     layer = hp.atmosphere.FiniteAtmosphericLayer(grid, cn2, L0=20)
     print(np.max(layer.phase_for(1e-6)), np.min(layer.phase_for(1e-6)))
-
     return
 
 
 @app.cell
-def _():
+def _(aperture, grid, hp):
+    hp.imshow_field(aperture(grid))
     return
+
+
+@app.cell
+def _(aperture, grid, influence, np, plt):
+    aoe_frac_cutoff = 0.1
+    aoe_fracs = []
+    filtered_influence_funcs = []
+    for index in range(len(influence)):
+        aoe_actuator = influence[index]/np.max(influence[index]) > 0.1 # area of effect actuator
+        frac = np.sum(aoe_actuator * aperture(grid)) /  np.sum(aoe_actuator)
+        aoe_fracs.append(frac)
+        if frac > aoe_frac_cutoff:
+            filtered_influence_funcs.append(influence[index])
+
+    hist, bin_edges = np.histogram(aoe_fracs, bins=20)
+
+    bin_centers = 0.5 * (bin_edges[1:] + bin_edges[:-1])
+    plt.plot(bin_centers, hist, marker='o')
+    return (filtered_influence_funcs,)
 
 
 @app.cell
@@ -110,15 +119,17 @@ def _(KDTree, active_pos, inactive_pos):
 
 
 @app.cell
-def _(active_ind, influence, np):
-    inside_sum = np.sum([influence[i].shaped for i in active_ind], axis=0)
+def _(filtered_influence_funcs, np):
+    inside_sum = np.sum([el.shaped for el in filtered_influence_funcs], axis=0)
     return (inside_sum,)
 
 
 @app.cell
-def _(inside_sum, plt):
+def _(aperture, grid, inside_sum, plt):
     fig, ax = plt.subplots()
     ax.imshow(inside_sum)
+    ax.imshow(aperture(grid).shaped, alpha=0.3, cmap='RdBu')
+
     return
 
 
@@ -136,7 +147,6 @@ def _(Path, fits):
     for fn in sorted(data_folder.glob('*.fits')):
         data = fits.getdata(fn)
         frames.append(data)
-
     return data_folder, frames
 
 
