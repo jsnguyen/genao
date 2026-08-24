@@ -1,6 +1,6 @@
 import marimo
 
-__generated_with = "0.23.6"
+__generated_with = "0.23.11"
 app = marimo.App(width="medium")
 
 
@@ -279,10 +279,9 @@ def _(extract_closure_phases, fits, np, tqdm):
 
         closure_phases.append(extract_closure_phases(data_vis))
         calibrator_closure_phases.append(extract_closure_phases(calibrator_vis))
-    
+
     model_vis = calc_vis(model_data)
     model_closure_phases = extract_closure_phases(model_vis)
-
     return calibrator_closure_phases, closure_phases, model_closure_phases
 
 
