@@ -128,31 +128,44 @@ def generate_science_data_monochromatic(p, wl_index=None):
             if p.companion:
                 current_hours = iter_time/60/60
                 parang = get_parallactic_angle(start_ha + current_hours, p.latitude, p.dec)
+                companion_wf = make_companion_wavefront(p, pupil_grid, telescope_aperture, parang + p.companion_pa, sci_wfs[0].total_power)
+
+            optics = []
+            names = []
+            optics.append(atmos) # dont need scintillation hack here because we use phase apodizer
+            names.append('atmos')
+
+            if p.use_segment_piston_error:
+                optics.append(segment_piston_error)
+                names.append('segment_piston_error')
+
+            optics.append(tt)
+            names.append('tt')
+            optics.append(dm)
+            names.append('dm')
+
+            if p.use_ncpa:
+                optics.append(ncpa)
+                names.append('ncpa')
+
+            if p.use_pupil_mask:
+                optics.append(Apodizer(pupil_mask))
+                names.append('pupil_mask')
+
+            optics.append(prop)
+            names.append('prop')
+
+            aoo = AOOptics(p, optics, names=names)
 
             final_psf.fill(0)
             for sci_wf in sci_wfs:
-                if p.companion:
-                    companion_wf = make_companion_wavefront(p, pupil_grid, telescope_aperture, parang + p.companion_pa, sci_wf)
-                    sci_wf = Wavefront(sci_wf.electric_field + companion_wf.electric_field, sci_wf.wavelength)
 
-                # dont need scintillation hack here because we use a phase apodizer
-                atmo_sci_wf = atmos.forward(sci_wf)
-
-                if p.use_segment_piston_error:
-                    atmo_sci_wf = segment_piston_error.forward(atmo_sci_wf)
-
-                tt_wf = tt.forward(atmo_sci_wf)
-                dm_wf = dm.forward(tt_wf)
-
-                if p.use_ncpa:
-                    dm_wf = ncpa.forward(dm_wf)
-
-                if p.use_pupil_mask:
-                    dm_wf = Apodizer(pupil_mask).forward(dm_wf)
-
-                psf = prop.forward(dm_wf).power
-
+                psf = aoo.forward(sci_wf).power
                 final_psf += psf.shaped
+
+                if p.companion:
+                    companion_psf = aoo.forward(companion_wf).power
+                    final_psf += companion_psf.shaped
 
             times[i] = iter_time
             strehls[i] = calc_strehl_ratio(psf, reference_psf)
@@ -383,7 +396,7 @@ def probe_modal_response(p, force_reprobe=False, force_recalc=False):
                 else:
                     camera.integrate(post_wfs_wf, p.dt)
 
-                wfs_image = camera.read_out() * p.throughput
+                wfs_image = camera.read_out()
                 if p.camera_binning > 1:
                     wfs_image = bin_field(wfs_image, wfs_grid, p.camera_binning)
                 if p.add_noise:
@@ -492,7 +505,7 @@ def full_simulation_closed_loop(p):
         camera.integrate(post_wfs_wf, p.dt)
 
     # need reference image to calculate slopes
-    reference_wfs_image = camera.read_out() * p.throughput
+    reference_wfs_image = camera.read_out()
     if p.camera_binning > 1:
         reference_wfs_image = bin_field(reference_wfs_image, wfs_grid, p.camera_binning)
     if p.add_noise:
@@ -612,7 +625,6 @@ def full_simulation_closed_loop(p):
             total_rotation = (get_parallactic_angle(end_hour_angle, p.latitude, p.dec) % 360) - (get_parallactic_angle(starting_hour_angle, p.latitude, p.dec) % 360)
             print(f'Companion total rotation           -> {total_rotation:.2f} deg')
 
-
         if p.use_tt_error:
             tt_error = np.zeros(2)
             tt_error_alpha = np.exp(-p.dt / p.tt_error_tau) # dampening factor
@@ -646,7 +658,7 @@ def full_simulation_closed_loop(p):
 
             # add camera effects after readout here
             # not best implementation could be improved
-            wfs_image = camera.read_out() * p.throughput
+            wfs_image = camera.read_out()
             if p.camera_binning > 1:
                 wfs_image = bin_field(wfs_image, wfs_grid, p.camera_binning)
             if p.add_noise:
@@ -691,12 +703,40 @@ def full_simulation_closed_loop(p):
             if p.do_science_arm and (p.n_iter_burn_in-1 < i):
                 if p.companion:
                     parang = get_parallactic_angle(current_hour_angle, p.latitude, p.dec)
+                    companion_wf = make_companion_wavefront(p, pupil_grid, telescope_aperture, parang + p.companion_pa, sci_wfs[0].total_power)
+
+                optics = []
+                names = []
+                if p.scintillation:
+                    optics.append(atmos)
+                else:
+                    optics.append(PhaseApodizer(atmos.phase_for(p.sci_wavelength)))
+                names.append('atmos')
+
+                if p.use_segment_piston_error:
+                    optics.append(segment_piston_error)
+                    names.append('segment_piston_error')
+
+                optics.append(tt)
+                names.append('tt')
+                optics.append(dm)
+                names.append('dm')
+
+                if p.use_ncpa:
+                    optics.append(ncpa)
+                    names.append('ncpa')
+
+                if p.use_pupil_mask:
+                    optics.append(Apodizer(pupil_mask))
+                    names.append('pupil_mask')
+
+                optics.append(prop)
+                names.append('prop')
+
+                aoo = AOOptics(p, optics, names=names)
 
                 final_psf.fill(0)
                 for j,sci_wf in enumerate(sci_wfs):
-                    if p.companion:
-                        companion_wf = make_companion_wavefront(p, pupil_grid, telescope_aperture, parang + p.companion_pa, sci_wf)
-                        sci_wf = Wavefront(sci_wf.electric_field + companion_wf.electric_field, sci_wf.wavelength)
 
                     # save the perfect unperturbed PSF at the burn in time for comparison
                     if i == p.n_iter_burn_in:
@@ -708,27 +748,12 @@ def full_simulation_closed_loop(p):
                         hdu = fits.PrimaryHDU(perfect_psf.shaped)
                         hdu.writeto(p.data_save_folder / f'perfect_psf_sci_wl_{j}.fits', overwrite=True)
 
-                    if p.scintillation:
-                        atmo_sci_wf = atmos.forward(sci_wf)
-                    else:
-                        combined_phase = atmos.phase_for(sci_wf.wavelength)
-                        atmo_sci_wf = Wavefront(sci_wf.electric_field * np.exp(1j * combined_phase), sci_wf.wavelength)
-
-                    if p.use_segment_piston_error:
-                        atmo_sci_wf = segment_piston_error.forward(atmo_sci_wf)
-
-                    tt_wf = tt.forward(atmo_sci_wf)
-                    dm_wf = dm.forward(tt_wf)
-
-                    if p.use_ncpa:
-                        dm_wf = ncpa.forward(dm_wf)
-
-                    if p.use_pupil_mask:
-                        dm_wf = Apodizer(pupil_mask).forward(dm_wf)
-
-                    psf = prop.forward(dm_wf).power
-
+                    psf = aoo.forward(sci_wf).power
                     final_psf += psf.shaped
+
+                    if p.companion:
+                        companion_psf = aoo.forward(companion_wf).power
+                        final_psf += companion_psf.shaped
 
                 photons_per_integration = final_psf * p.dt # raw photoelectrons in a single frame
                 frame_accumulator += photons_per_integration

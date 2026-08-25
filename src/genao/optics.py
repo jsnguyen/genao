@@ -13,6 +13,26 @@ from genao.helper_funcs import *
 from genao.kl_modes import *
 from genao.adjustable_infinite_atmospheric_layer import AdjustableInfiniteAtmosphericLayer
 
+class AOOptics:
+    def __init__(self, p, optics, names=None):
+        self.p = p
+        self.optics = optics
+        self.names = names
+
+    def forward(self, wf):
+        for optic in self.optics:
+            wf = optic.forward(wf)
+        return wf
+
+    def forward_until(self, wf, name):
+        if self.names is None:
+            raise ValueError('Names must be provided to use forward_until in AOOptics')
+        for optic, optic_name in zip(self.optics, self.names):
+            wf = optic.forward(wf)
+            if optic_name == name:
+                break
+        return wf
+
 def make_gemini_aperture():
     '''Creates the Gemini North aperture with spiders.
 
@@ -98,7 +118,7 @@ def make_telescope_aperture(p, pupil_grid):
 
     return telescope_aperture, aperture_generator, aperture_generator_no_spiders
 
-def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle, sci_wf):
+def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle, total_power):
 
     companion_angle = np.deg2rad(companion_angle)
 
@@ -111,7 +131,7 @@ def make_companion_wavefront(p, pupil_grid, telescope_aperture, companion_angle,
 
     e_companion = telescope_aperture * np.exp(2j * np.pi * (pupil_grid.x * 2*sep_x + pupil_grid.y * 2*sep_y) / p.primary_diameter)
     companion_wf = Wavefront(e_companion, p.sci_wavelength)
-    companion_wf.total_power = sci_wf.total_power * p.companion_relative_power
+    companion_wf.total_power = p.companion_relative_power * total_power
 
     return companion_wf
 
@@ -370,8 +390,8 @@ def make_keck_atmospheric_layers_updated(p, input_grid, r0):
     Cn_squared = np.array([0.369, 0.219, 0.127, 0.101, 0.046, 0.111, 0.027]) * integrated_cn_squared
 
     layers = []
-    for h, v, cn, L0 in zip(heights, velocities, Cn_squared, outer_scales):
-        layers.append(AdjustableInfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, use_interpolation=p.use_interpolation, seed=p.seed))
+    for i, (h, v, cn, L0) in enumerate(zip(heights, velocities, Cn_squared, outer_scales)):
+        layers.append(AdjustableInfiniteAtmosphericLayer(input_grid, cn, L0, v, h, stencil_length=2, use_interpolation=p.use_interpolation, seed=p.seed+i))
 
     return layers
 

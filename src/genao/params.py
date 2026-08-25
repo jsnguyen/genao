@@ -277,8 +277,7 @@ class Params():
         self.sci_lambd = self.sci_wavelength/self.primary_diameter
         self.wfs_lambd = self.wfs_wavelength/self.primary_diameter
 
-        self.sky_background_mag = self.sky_background_level * self.angular_size * self.angular_size
-        self.sky_background_rate = self.sci_zero_mag_power * 10**(-self.sky_background_mag/2.5)
+        self.sky_background_rate = self.sci_zero_mag_photon_rate * self.throughput * 10**(-self.sky_background_level/2.5) * np.square(self.plate_scale/arcsec_to_rad)
 
         # use these variables to encode the relevant information about the simulation in the filenames
         # if any of the parameters change, the filenames will change as well
